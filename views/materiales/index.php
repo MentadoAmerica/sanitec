@@ -87,11 +87,24 @@ $esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
                     'headerOptions' => ['style' => 'width: 70px'],
                     'enableSorting' => false,
                 ],
-                [
+               [
                     'attribute' => 'nombre',
                     'label' => 'Material',
-                    'contentOptions' => ['class' => 'fw-semibold'],
+                    'format' => 'raw',
                     'enableSorting' => false,
+                    'value' => function ($m) {
+                        $img = '';
+                        if (!empty($m->imagen)) {
+                            $src = (bool) preg_match('#^https?://#i', $m->imagen)
+                                ? $m->imagen
+                                : Yii::getAlias('@web/' . $m->imagen);
+                            $img = '<img src="' . Html::encode($src) . '" alt="" '
+                                . 'style="width:36px;height:36px;object-fit:contain;border-radius:6px;background:#faf5ee;padding:2px;border:1px solid #e6dcd6;margin-right:8px;vertical-align:middle;">';
+                        } else {
+                            $img = '<span style="display:inline-flex;width:36px;height:36px;align-items:center;justify-content:center;border-radius:6px;background:#f2ebe3;margin-right:8px;vertical-align:middle;color:#a88a7a;"><i class="bi bi-box-seam"></i></span>';
+                        }
+                        return $img . '<span class="fw-semibold">' . Html::encode($m->nombre) . '</span>';
+                    },
                 ],
                 [
                     'attribute' => 'unidad_medida',

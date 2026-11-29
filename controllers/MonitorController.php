@@ -63,6 +63,7 @@ class MonitorController extends Controller
                 "WHEN 'baja' THEN 3 " .
                 "ELSE 4 END ASC, r.fecha_hora_reporte ASC"
             ))
+            ->andWhere(['r.area_responsable' => 'intendencia'])
             ->all();
 
         return $this->render('index', [

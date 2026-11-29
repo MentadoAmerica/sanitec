@@ -2,6 +2,8 @@
 !/web/uploads/verificaciones/.gitkeep
 /web/uploads/reportes/*
 !/web/uploads/reportes/.gitkeep
+/web/uploads/materiales/*
+!/web/uploads/materiales/.gitkeep
 
 # Environment configuration
 .env.local

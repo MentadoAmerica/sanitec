@@ -264,7 +264,7 @@ private function getIntendenteData(): array
          WHERE DATE(fecha_cierre) = CURDATE()
            AND LOWER(estado) IN ('atendido', 'cerrado')"
     )->queryScalar();
-
+    
     return [
         'reportesPendientes' => $reportesPendientes,
         'reportesEnAtencion' => $reportesEnAtencion,
@@ -372,6 +372,44 @@ private function getAlmacenData(): array
             ->count();
 
         $reportCounts = ['abierto' => 0, 'en proceso' => 0, 'cerrado' => 0];
+        // conteos específicos por área
+$totalRM = (int) $db->createCommand(
+    "SELECT COUNT(*) FROM {{%reportes}}
+     WHERE area_responsable = 'recursos_materiales'
+       AND LOWER(estado) NOT IN ('cerrado', 'cerrada')"
+)->queryScalar();
+
+$totalIntendencia = (int) $db->createCommand(
+    "SELECT COUNT(*) FROM {{%reportes}}
+     WHERE area_responsable = 'intendencia'
+       AND LOWER(estado) NOT IN ('cerrado', 'cerrada')"
+)->queryScalar();
+
+$reportesRMRecientes = $db->createCommand(
+    "SELECT r.id_reporte, r.estado, r.prioridad,
+            r.fecha_hora_reporte, r.area_responsable,
+            tr.nombre AS tipo_nombre,
+            s.nombre AS sanitario_nombre,
+            e.nombre AS edificio_nombre,
+            td.nombre AS tipo_dano_nombre
+            FROM {{%reportes}} r
+            INNER JOIN {{%tipos_reporte}} tr ON tr.id_tipo_reporte = r.id_tipo_reporte
+            INNER JOIN {{%sanitarios}} s ON s.id_sanitario = r.id_sanitario
+            INNER JOIN {{%edificios}} e ON e.id_edificio = s.id_edificio
+            LEFT JOIN {{%reportes_danos}} rd ON rd.id_reporte = r.id_reporte
+            LEFT JOIN {{%tipos_dano}} td ON td.id_tipo_dano = rd.id_tipo_dano
+            WHERE r.area_responsable = 'recursos_materiales'
+            AND LOWER(r.estado) NOT IN ('cerrado', 'cerrada')
+            ORDER BY
+                CASE LOWER(r.prioridad)
+                    WHEN 'urgente' THEN 0
+                    WHEN 'alta' THEN 1
+                    WHEN 'normal' THEN 2
+                    WHEN 'baja' THEN 3
+                    ELSE 4 END ASC,
+                r.fecha_hora_reporte ASC
+            LIMIT 5"
+        )->queryAll();
         foreach ($db->createCommand(
             'SELECT estado, COUNT(*) AS cantidad FROM {{%reportes}} GROUP BY estado',
         )->queryAll() as $reporte) {
@@ -437,6 +475,12 @@ private function getAlmacenData(): array
              LIMIT 5',
         )->queryAll();
 
+        $reportesRecursosMateriales = (int) $db->createCommand(
+    "SELECT COUNT(*) FROM {{%reportes}}
+     WHERE area_responsable = 'recursos_materiales'
+       AND LOWER(estado) NOT IN ('cerrado', 'cerrada')"
+)->queryScalar();
+
         return [
             'sanitarios' => $sanitarios,
             'totalServicios' => $totalServicios,
@@ -448,6 +492,9 @@ private function getAlmacenData(): array
             'materialesBajos' => $materialesBajos,
             'reportesRecientes' => $reportesRecientes,
             'serviciosRecientes' => $serviciosRecientes,
+             'totalRM' => $totalRM,
+    'totalIntendencia' => $totalIntendencia,
+    'reportesRMRecientes' => $reportesRMRecientes,
         ];
     }
 

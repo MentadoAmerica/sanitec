@@ -137,6 +137,162 @@ class MovimientosInventarioController extends Controller
         ]);
     }
 
+    /**
+ * pantalla de salida accesible: tarjetas de material, contadores +/−,
+ * receptor con tarjetas, observaciones rápidas y confirmación.
+ */
+public function actionCreateSalida()
+{
+    $materiales = Materiales::find()
+        ->where(['estado' => 1])
+        ->orderBy(['nombre' => SORT_ASC])
+        ->all();
+
+    $personal = Personal::find()
+        ->where(['estado' => 1])
+        ->orderBy(['id_personal' => SORT_ASC])
+        ->all();
+
+    $opcionesPersonal = [];
+    foreach ($personal as $p) {
+        $opcionesPersonal[] = [
+            'id' => (int) $p->id_personal,
+            'nombre' => $p->getNombreMostrar(),
+        ];
+    }
+
+    $obsFrecuentes = [
+        'entrega_completa' => 'Entrega completa',
+        'entrega_parcial' => 'Entrega parcial',
+        'material_danado' => 'Material dañado',
+        'material_pendiente' => 'Material pendiente de entregar',
+        'otro' => 'Otro',
+    ];
+
+    return $this->render('create-salida', [
+        'materiales' => $materiales,
+        'opcionesPersonal' => $opcionesPersonal,
+        'obsFrecuentes' => $obsFrecuentes,
+    ]);
+}
+
+/**
+ * procesa el POST de create-salida: crea un movimiento por cada material
+ * seleccionado con su cantidad, y actualiza el stock de cada uno.
+ */
+public function actionStoreSalida()
+{
+    $request = Yii::$app->request;
+    if (!$request->isPost) {
+        return $this->redirect(['create-salida']);
+    }
+
+    $materialesPost = $request->post('materiales', []);
+    $idPersonal = (int) $request->post('id_personal_receptor', 0);
+    $obsSeleccionadas = $request->post('observaciones_rapidas', []);
+    $obsTexto = trim((string) $request->post('observaciones_texto', ''));
+
+    // construir resumen de observaciones
+    $obsLabels = [
+        'entrega_completa' => 'Entrega completa',
+        'entrega_parcial' => 'Entrega parcial',
+        'material_danado' => 'Material dañado',
+        'material_pendiente' => 'Material pendiente de entregar',
+        'otro' => 'Otro',
+    ];
+    $obsPartes = [];
+    foreach ((array) $obsSeleccionadas as $clave) {
+        if (isset($obsLabels[$clave])) {
+            $obsPartes[] = $obsLabels[$clave];
+        }
+    }
+    if ($obsTexto !== '') {
+        $obsPartes[] = $obsTexto;
+    }
+    $observacionesFinal = !empty($obsPartes) ? implode(' · ', $obsPartes) : null;
+
+    // validar que haya al menos un material con cantidad > 0
+    $items = [];
+    foreach ((array) $materialesPost as $idMaterial => $info) {
+        $idMaterial = (int) $idMaterial;
+        $cantidad = isset($info['cantidad']) ? (float) $info['cantidad'] : 0;
+        if ($cantidad <= 0) {
+            continue;
+        }
+        $items[$idMaterial] = $cantidad;
+    }
+
+    if (empty($items)) {
+        Yii::$app->session->setFlash('error', 'Selecciona al menos un material con cantidad mayor a cero.');
+        return $this->redirect(['create-salida']);
+    }
+
+    // verificar que haya receptor seleccionado (si hay personal registrado)
+    if ($idPersonal <= 0) {
+        Yii::$app->session->setFlash('error', 'Selecciona a la persona que recibe el material.');
+        return $this->redirect(['create-salida']);
+    }
+
+    $personal = Personal::findOne($idPersonal);
+    if (!$personal) {
+        Yii::$app->session->setFlash('error', 'El receptor seleccionado no existe.');
+        return $this->redirect(['create-salida']);
+    }
+
+    // validar stock antes de la transacción
+    $errores = [];
+    $materialesCargados = [];
+    foreach ($items as $idMaterial => $cantidad) {
+        $m = Materiales::findOne($idMaterial);
+        if (!$m) {
+            $errores[] = "Material #{$idMaterial} no existe.";
+            continue;
+        }
+        if ((float) $m->stock_actual < $cantidad) {
+            $errores[] = "{$m->nombre}: solo hay " . rtrim(rtrim(number_format((float) $m->stock_actual, 2, '.', ','), '0'), '.') . " {$m->unidad_medida} disponibles.";
+        }
+        $materialesCargados[$idMaterial] = $m;
+    }
+
+    if (!empty($errores)) {
+        Yii::$app->session->setFlash('error', implode(' · ', $errores));
+        return $this->redirect(['create-salida']);
+    }
+
+    $transaction = Yii::$app->db->beginTransaction();
+    try {
+        $creados = 0;
+        foreach ($items as $idMaterial => $cantidad) {
+            $material = $materialesCargados[$idMaterial];
+
+            $mov = new MovimientosInventario();
+            $mov->id_material = $idMaterial;
+            $mov->id_usuario_registra = Yii::$app->user->id;
+            $mov->id_personal_receptor = $idPersonal;
+            $mov->tipo_movimiento = 'Entrega a intendente';
+            $mov->cantidad = $cantidad;
+            $mov->fecha_hora = date('Y-m-d H:i:s');
+            $mov->observaciones = $observacionesFinal;
+            $mov->save(false);
+
+            $material->stock_actual = (float) $material->stock_actual - $cantidad;
+            $material->save(false);
+
+            $creados++;
+        }
+
+        $transaction->commit();
+        Yii::$app->session->setFlash('success',
+            "Entrega registrada: {$creados} material(es) a {$personal->getNombreMostrar()}.");
+        return $this->redirect(['index']);
+    } catch (\Throwable $e) {
+        $transaction->rollBack();
+        Yii::error($e->getMessage(), __METHOD__);
+        Yii::$app->session->setFlash('error', 'No se pudo registrar la entrega: ' . $e->getMessage());
+        return $this->redirect(['create-salida']);
+    }
+}
+
     public function actionExport()
     {
         $formato = $this->request->get('formato', 'csv');

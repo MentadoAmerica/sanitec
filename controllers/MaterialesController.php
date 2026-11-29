@@ -79,31 +79,55 @@ class MaterialesController extends Controller
     }
 
     public function actionCreate()
-    {
-        $model = new Materiales();
-        $model->estado = 1;
-        $model->stock_actual = 0;
-        $model->stock_minimo = 0;
+{
+    $model = new Materiales();
+    $model->estado = 1;
+    $model->stock_actual = 0;
+    $model->stock_minimo = 0;
 
-        if ($this->request->isPost && $model->load($this->request->post()) && $model->save()) {
-            Yii::$app->session->setFlash('success', 'Material registrado correctamente.');
-            return $this->redirect(['index']);
+    if ($this->request->isPost) {
+        $model->load($this->request->post());
+        $model->imagenFile = \yii\web\UploadedFile::getInstance($model, 'imagenFile');
+
+        if ($model->validate()) {
+            $rutaImagen = $model->uploadImagen();
+            if ($rutaImagen !== null) {
+                $model->imagen = $rutaImagen;
+            }
+
+            if ($model->save(false)) {
+                Yii::$app->session->setFlash('success', 'Material registrado correctamente.');
+                return $this->redirect(['index']);
+            }
         }
-
-        return $this->render('create', ['model' => $model]);
     }
+
+    return $this->render('create', ['model' => $model]);
+}
 
     public function actionUpdate($id_material)
-    {
-        $model = $this->findModel($id_material);
+{
+    $model = $this->findModel($id_material);
 
-        if ($this->request->isPost && $model->load($this->request->post()) && $model->save()) {
-            Yii::$app->session->setFlash('success', 'Material actualizado correctamente.');
-            return $this->redirect(['index']);
+    if ($this->request->isPost) {
+        $model->load($this->request->post());
+        $model->imagenFile = \yii\web\UploadedFile::getInstance($model, 'imagenFile');
+
+        if ($model->validate()) {
+            $rutaImagen = $model->uploadImagen();
+            if ($rutaImagen !== null) {
+                $model->imagen = $rutaImagen;
+            }
+
+            if ($model->save(false)) {
+                Yii::$app->session->setFlash('success', 'Material actualizado correctamente.');
+                return $this->redirect(['index']);
+            }
         }
-
-        return $this->render('update', ['model' => $model]);
     }
+
+    return $this->render('update', ['model' => $model]);
+}
 
     public function actionDelete($id_material)
     {

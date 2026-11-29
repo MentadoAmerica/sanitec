@@ -12,6 +12,7 @@ use yii\grid\GridView;
 /** @var app\models\ReportesSearch $searchModel */
 /** @var yii\data\ActiveDataProvider $dataProvider */
 /** @var string|null $estado */
+/** @var string|null $area */
 /** @var array $conteos */
 
 $this->title = 'Reportes e incidencias';
@@ -31,6 +32,9 @@ $sanitarios = Sanitarios::find()
     ->column();
 
 $esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
+
+$paramsBase = [];
+if ($estado !== null) $paramsBase['estado'] = $estado;
 ?>
 
 <section class="admin-page">
@@ -53,6 +57,18 @@ $esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
         <?php endif; ?>
     </header>
 
+    <!-- tabs por área responsable -->
+    <nav class="admin-tabs mb-2" aria-label="Área responsable">
+        <?php
+        $urlTodos = array_merge(['index'], $paramsBase);
+        $urlIntendencia = array_merge(['index', 'area' => 'intendencia'], $paramsBase);
+        $urlRM = array_merge(['index', 'area' => 'recursos_materiales'], $paramsBase);
+        ?>
+        <?= Html::a('Todos', $urlTodos, ['class' => 'btn-tab-admin' . ($area === null ? ' active' : '')]) ?>
+        <?= Html::a('Intendencia', $urlIntendencia, ['class' => 'btn-tab-admin' . ($area === 'intendencia' ? ' active' : '')]) ?>
+        <?= Html::a('Recursos Materiales', $urlRM, ['class' => 'btn-tab-admin' . ($area === 'recursos_materiales' ? ' active' : '')]) ?>
+    </nav>
+
     <div class="admin-stat-grid">
         <div class="admin-stat-card">
             <div class="admin-stat-label">Pendientes</div>
@@ -73,11 +89,19 @@ $esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
     </div>
 
     <nav class="admin-tabs" aria-label="Filtrar por estado">
-        <?= Html::a('Todos', ['index'], ['class' => 'btn-tab-admin' . ($estado === null ? ' active' : '')]) ?>
-        <?= Html::a('Pendientes', ['index', 'estado' => 'Pendiente'], ['class' => 'btn-tab-admin' . ($estado === 'Pendiente' ? ' active' : '')]) ?>
-        <?= Html::a('En atención', ['index', 'estado' => 'En atención'], ['class' => 'btn-tab-admin' . ($estado === 'En atención' ? ' active' : '')]) ?>
-        <?= Html::a('Atendidos', ['index', 'estado' => 'Atendido'], ['class' => 'btn-tab-admin' . ($estado === 'Atendido' ? ' active' : '')]) ?>
-        <?= Html::a('Cerrados', ['index', 'estado' => 'Cerrado'], ['class' => 'btn-tab-admin' . ($estado === 'Cerrado' ? ' active' : '')]) ?>
+        <?php
+        $urlEst = function ($e) use ($area, $paramsBase) {
+            $p = array_merge(['index'], $paramsBase);
+            if ($e !== null) $p['estado'] = $e;
+            if ($area !== null) $p['area'] = $area;
+            return $p;
+        };
+        ?>
+        <?= Html::a('Todos', $urlEst(null), ['class' => 'btn-tab-admin' . ($estado === null ? ' active' : '')]) ?>
+        <?= Html::a('Pendientes', $urlEst('Pendiente'), ['class' => 'btn-tab-admin' . ($estado === 'Pendiente' ? ' active' : '')]) ?>
+        <?= Html::a('En atención', $urlEst('En atención'), ['class' => 'btn-tab-admin' . ($estado === 'En atención' ? ' active' : '')]) ?>
+        <?= Html::a('Atendidos', $urlEst('Atendido'), ['class' => 'btn-tab-admin' . ($estado === 'Atendido' ? ' active' : '')]) ?>
+        <?= Html::a('Cerrados', $urlEst('Cerrado'), ['class' => 'btn-tab-admin' . ($estado === 'Cerrado' ? ' active' : '')]) ?>
     </nav>
 
     <div class="admin-card">
@@ -124,6 +148,22 @@ $esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
                         return $m->tipoReporte ? $m->tipoReporte->nombre : '—';
                     },
                     'filter' => $tipos,
+                    'enableSorting' => false,
+                ],
+                [
+                    'attribute' => 'area_responsable',
+                    'label' => 'Área',
+                    'format' => 'raw',
+                    'value' => function ($m) {
+                        if ($m->area_responsable === 'recursos_materiales') {
+                            return '<span class="admin-badge admin-badge-info">Recursos Materiales</span>';
+                        }
+                        return '<span class="admin-badge admin-badge-active">Intendencia</span>';
+                    },
+                    'filter' => [
+                        'intendencia' => 'Intendencia',
+                        'recursos_materiales' => 'Recursos Materiales',
+                    ],
                     'enableSorting' => false,
                 ],
                 [

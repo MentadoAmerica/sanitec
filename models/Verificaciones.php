@@ -141,4 +141,15 @@ class Verificaciones extends ActiveRecord
     {
         return new VerificacionesQuery(get_called_class());
     }
+
+    public function getReportesDanos()
+{
+    return $this->hasMany(ReportesDanos::class, ['id_reporte' => 'id_reporte'])
+        ->via('reportes');
+}
+
+public function getReportes()
+{
+    return $this->hasMany(Reportes::class, ['id_verificacion' => 'id_verificacion']);
+}
 }

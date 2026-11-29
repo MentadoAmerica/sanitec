@@ -1,6 +1,9 @@
 <?php
 
 /** @var yii\web\View $this */
+/** @var int $totalRM */
+/** @var int $totalIntendencia */
+/** @var array $reportesRMRecientes */
 
 use yii\helpers\Html;
 
@@ -95,6 +98,14 @@ $claseEstadoReporte = static function (string $estado): string {
             </article>
         </div>
         <div class="col-12 col-sm-6 col-xl">
+    <article class="admin-metric-card<?= $totalRM > 0 ? ' admin-metric-alert' : '' ?>">
+        <div class="admin-metric-icon"><i class="bi bi-tools" aria-hidden="true"></i></div>
+        <div class="admin-metric-label">Recursos Materiales</div>
+        <div class="admin-metric-value"><?= number_format($totalRM) ?></div>
+        <div class="admin-metric-note">Reportes de daños pendientes</div>
+    </article>
+</div>
+        <div class="col-12 col-sm-6 col-xl">
             <article class="admin-metric-card admin-metric-alert">
                 <div class="admin-metric-icon"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></div>
                 <div class="admin-metric-label">Materiales con stock bajo</div>
@@ -141,6 +152,76 @@ $claseEstadoReporte = static function (string $estado): string {
     </div>
 
     <div class="row g-3">
+        <div class="col-12">
+    <section class="admin-panel h-100">
+        <div class="admin-panel-heading">
+            <div>
+                <span class="admin-eyebrow">RECURSOS MATERIALES</span>
+                <h2 class="h5 mb-0">Daños inmobiliarios pendientes</h2>
+            </div>
+            <?= Html::a(
+                'Ir al panel de RM',
+                ['/reportes/index', 'area' => 'recursos_materiales'],
+                ['class' => 'admin-text-link']
+            ) ?>
+        </div>
+
+        <?php if (empty($reportesRMRecientes)): ?>
+            <div class="admin-empty-state">
+                <i class="bi bi-check-circle" aria-hidden="true"></i>
+                <span>No hay daños pendientes de atención.</span>
+            </div>
+        <?php else: ?>
+            <div class="table-responsive">
+                <table class="table admin-table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Daño</th>
+                            <th>Edificio · Sanitario</th>
+                            <th>Prioridad</th>
+                            <th>Estado</th>
+                            <th>Reportado</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($reportesRMRecientes as $rm): ?>
+                            <tr>
+                                <td class="fw-semibold">
+                                    <?= Html::encode($rm['tipo_dano_nombre'] ?: $rm['tipo_nombre']) ?>
+                                </td>
+                                <td>
+                                    <?= Html::encode($rm['edificio_nombre']) ?>
+                                    · <?= Html::encode($rm['sanitario_nombre']) ?>
+                                </td>
+                                <td>
+                                    <span class="admin-prioridad admin-prioridad-<?= Html::encode($rm['prioridad'] ?: 'normal') ?>">
+                                        <?= Html::encode(ucfirst($rm['prioridad'] ?: 'normal')) ?>
+                                    </span>
+                                </td>
+                                <td>
+                                    <span class="admin-badge admin-badge-warning">
+                                        <?= Html::encode($rm['estado']) ?>
+                                    </span>
+                                </td>
+                                <td class="text-muted small">
+                                    <?= Html::encode(Yii::$app->formatter->asDatetime($rm['fecha_hora_reporte'], 'php:d/m/Y H:i')) ?>
+                                </td>
+                                <td>
+                                    <?= Html::a(
+                                        'Atender',
+                                        ['/reportes/view', 'id_reporte' => $rm['id_reporte']],
+                                        ['class' => 'btn-action-edit']
+                                    ) ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
+</div>
         <div class="col-12 col-xl-7">
             <section class="admin-panel h-100">
                 <div class="admin-panel-heading">

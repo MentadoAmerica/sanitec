@@ -45,7 +45,7 @@ class ReportesController extends Controller
                     [
                         'allow' => true,
                         'roles' => ['@'],
-                        'actions' => ['update', 'cambiar-estado'],
+                        'actions' => ['update', 'cambiar-estado', 'devolver'],
                         'matchCallback' => static function () {
                             $identity = Yii::$app->user->identity;
                             return $identity instanceof User && (int) $identity->id_rol === 1;
@@ -57,6 +57,7 @@ class ReportesController extends Controller
                 'class' => VerbFilter::class,
                 'actions' => [
                     'cambiar-estado' => ['post'],
+                    'devolver' => ['post'],
                 ],
             ],
         ];
@@ -78,6 +79,11 @@ class ReportesController extends Controller
             $dataProvider->query->andWhere(['estado' => $estado]);
         }
 
+        $area = $this->request->get('area');
+        if (in_array($area, ['intendencia', 'recursos_materiales'], true)) {
+            $dataProvider->query->andWhere(['area_responsable' => $area]);
+        }
+
         $queryConteos = Reportes::find();
         if ($esServicioSocial) {
             $queryConteos->andWhere(['id_usuario_reporta' => $identity->getId()]);
@@ -96,6 +102,7 @@ class ReportesController extends Controller
             'searchModel' => $searchModel,
             'dataProvider' => $dataProvider,
             'estado' => $estado,
+            'area' => $area,
             'conteos' => $conteos,
         ]);
     }
@@ -108,9 +115,14 @@ class ReportesController extends Controller
             ->orderBy(['fecha_hora' => SORT_DESC])
             ->all();
 
+        $reporteDano = \app\models\ReportesDanos::find()
+            ->where(['id_reporte' => $id_reporte])
+            ->one();
+
         return $this->render('view', [
             'model' => $model,
             'historial' => $historial,
+            'reporteDano' => $reporteDano,
         ]);
     }
 
@@ -154,6 +166,14 @@ class ReportesController extends Controller
             $model->load($this->request->post());
             $model->id_usuario_reporta = $identity->getId();
             $model->fecha_hora_reporte = date('Y-m-d H:i:s');
+
+            if ($model->id_tipo_reporte) {
+                $tipo = \app\models\TiposReporte::findOne($model->id_tipo_reporte);
+                if ($tipo) {
+                    $model->area_responsable = $tipo->area_responsable ?: 'intendencia';
+                }
+            }
+
             if ($verificacion !== null) {
                 $model->id_verificacion = $verificacion->id_verificacion;
                 $model->id_sanitario = $verificacion->id_sanitario;
@@ -212,6 +232,36 @@ class ReportesController extends Controller
         }
 
         return $this->redirect(['view', 'id_reporte' => $model->id_reporte]);
+    }
+
+    public function actionDevolver($id_reporte)
+    {
+        $model = $this->findModel($id_reporte);
+
+        if ($model->estado !== 'Atendido') {
+            Yii::$app->session->setFlash('error', 'Solo se pueden devolver reportes en estado "Atendido".');
+            return $this->redirect(['view', 'id_reporte' => $id_reporte]);
+        }
+
+        $obs = trim((string) $this->request->post('observacion', ''));
+        if ($obs === '') {
+            Yii::$app->session->setFlash('error', 'Debes indicar la razón de la devolución.');
+            return $this->redirect(['view', 'id_reporte' => $id_reporte]);
+        }
+
+        $anterior = $model->estado;
+        $model->estado = 'En atención';
+        $model->save(false);
+
+        $this->registrarHistorial(
+            $model->id_reporte,
+            $anterior,
+            'En atención',
+            'devuelto por admin: ' . $obs
+        );
+
+        Yii::$app->session->setFlash('success', 'Reporte devuelto a "En atención".');
+        return $this->redirect(['view', 'id_reporte' => $id_reporte]);
     }
 
     protected function registrarHistorial($id_reporte, $anterior, $nuevo, $observacion)

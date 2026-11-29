@@ -1,6 +1,7 @@
 <?php
 
 use yii\helpers\Html;
+use app\models\TiposDano;
 
 /** @var yii\web\View $this */
 /** @var app\models\RondasProgramadas $ronda */
@@ -21,11 +22,48 @@ $errores = $errores ?? [];
 $checklist = $checklist ?? [];
 $observaciones = $observaciones ?? '';
 
-// mapa de grupo -> id de tab (para que JS sepa a qué tab ir)
 $mapaTabs = [
     'limpieza' => 'tab-limpieza',
     'abastecimiento' => 'tab-abastecimiento',
     'mantenimiento' => 'tab-mantenimiento',
+];
+
+// buscar el id de la pregunta "¿Existe otro daño?"
+$idPreguntaOtroDano = 0;
+$valorSiOtroDano = null;
+if (!empty($agrupadas['mantenimiento'])) {
+    foreach ($agrupadas['mantenimiento'] as $p) {
+        if (mb_stripos($p->pregunta, 'otro daño') !== false) {
+            $idPreguntaOtroDano = (int) $p->id_pregunta;
+            $opciones = $p->getOptions();
+            foreach ($opciones as $valor => $texto) {
+                if (mb_strtolower(trim($texto)) === 'sí' || mb_strtolower(trim($texto)) === 'si') {
+                    $valorSiOtroDano = (string) $valor;
+                    break;
+                }
+            }
+            break;
+        }
+    }
+}
+
+$tiposDano = [];
+if ($idPreguntaOtroDano > 0) {
+    $tiposDano = TiposDano::find()
+        ->where(['estado' => 1])
+        ->orderBy(['nombre' => SORT_ASC])
+        ->all();
+}
+
+$antiguedades = [
+    'primera_vez' => 'Es la primera vez que lo noto hoy',
+    'varios_dias' => 'Lleva varios días sin atenderse',
+    'recurrente' => 'Ocurre de forma recurrente',
+];
+$opcionesAfectaUso = [
+    'no_determinado' => 'No se pudo determinar',
+    'si' => 'Sí, afecta el uso',
+    'no' => 'No afecta el uso',
 ];
 ?>
 
@@ -44,7 +82,6 @@ $mapaTabs = [
         </div>
     </header>
 
-    <!-- banner de errores del lado del servidor (si los hay) -->
     <?php if (!empty($errores)): ?>
         <div class="verif-errores-banner" id="verif-errores-banner">
             <div class="verif-errores-titulo">
@@ -60,7 +97,6 @@ $mapaTabs = [
         </div>
     <?php endif; ?>
 
-    <!-- preview de lo que se va a revisar -->
     <div class="verif-preview">
         <div class="verif-preview-item">
             <span class="verif-preview-label">Edificio</span>
@@ -151,6 +187,37 @@ $mapaTabs = [
         <?php endforeach; ?>
     </div>
 
+    <!-- ============ formulario de daños inmobiliarios ============ -->
+    <?php if ($idPreguntaOtroDano > 0 && $valorSiOtroDano !== null && !empty($tiposDano)): ?>
+        <div class="admin-card mt-3" id="danos-inmobiliario-block" style="display:none;border:2px solid #f0e0b8;background:#fdf8ec;">
+            <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+                <div>
+                    <h2 class="h6 fw-bold mb-1">
+                        <i class="bi bi-tools me-1"></i>Reporte de daños a mobiliario o inmobiliario
+                    </h2>
+                    <p class="admin-muted-count mb-0">
+                        Estos daños los atiende <strong>Recursos Materiales</strong>, no la intendencia.
+                        Agrega cada daño que encontraste con su propia descripción y foto si es posible.
+                    </p>
+                </div>
+                <button type="button" id="btn-add-dano" class="btn-secondary-admin">
+                    <i class="bi bi-plus-lg me-1"></i>Agregar daño
+                </button>
+            </div>
+
+            <div id="danos-container" class="danos-container">
+                <!-- se llena con JS -->
+            </div>
+
+            <input type="hidden" name="danos_json" id="danos_json" value="[]">
+
+            <div id="danos-vacio" class="admin-muted-count text-center py-3">
+                <i class="bi bi-info-circle me-1"></i>
+                Presiona "Agregar daño" para registrar el primero.
+            </div>
+        </div>
+    <?php endif; ?>
+
     <div class="admin-card mt-3">
         <h2 class="h6 fw-bold mb-2">Observaciones adicionales (opcional)</h2>
         <textarea name="observaciones" class="form-control" rows="3"
@@ -158,9 +225,9 @@ $mapaTabs = [
     </div>
 
     <div class="admin-card mt-3">
-        <h2 class="h6 fw-bold mb-2">Evidencia fotográfica (opcional)</h2>
+        <h2 class="h6 fw-bold mb-2">Evidencia fotográfica general (opcional)</h2>
         <p class="admin-muted-count mb-3">
-            Adjunta una foto del estado del sanitario. Se vinculará a los reportes que se generen.
+            Esta foto se vincula a los reportes de limpieza/abastecimiento. Los daños inmobiliarios tienen su propia foto.
         </p>
 
         <label for="evidencia" class="btn-evidencia-upload">
@@ -220,10 +287,76 @@ $mapaTabs = [
     <?= Html::endForm() ?>
 </section>
 
+<!-- ============ template de daño (oculto) ============ -->
+<?php if ($idPreguntaOtroDano > 0 && !empty($tiposDano)): ?>
+<template id="dano-template">
+    <div class="dano-item" style="background:#fff;border:1px solid #e6dcd6;border-radius:10px;padding:16px;margin-bottom:12px;">
+        <div class="dano-item-header" style="display:flex;align-items:center;gap:10px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid #f0e8e2;">
+            <span class="dano-item-num" style="display:inline-flex;width:26px;height:26px;border-radius:50%;background:#7b1e2f;color:#fff;align-items:center;justify-content:center;font-size:.75rem;font-weight:700;flex-shrink:0;">1</span>
+            <strong class="dano-item-titulo" style="flex:1;color:#2c1e22;">Daño</strong>
+            <button type="button" class="btn-remove-dano" style="width:30px;height:30px;border-radius:6px;background:#fbeaee;border:1px solid #e8c5cc;color:#7b1e2f;cursor:pointer;" title="Quitar este daño">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label">Tipo de daño *</label>
+                <select class="form-select dano-tipo" required>
+                    <option value="">Selecciona el tipo</option>
+                    <?php foreach ($tiposDano as $td): ?>
+                        <option value="<?= (int) $td->id_tipo_dano ?>">
+                            <?= Html::encode($td->nombre) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">Ubicación específica *</label>
+                <input type="text" class="form-control dano-ubicacion"
+                       placeholder="Ej. cubículo 2, lavabo izquierdo" maxlength="255" required>
+            </div>
+
+            <div class="col-12">
+                <label class="form-label">Descripción del problema *</label>
+                <textarea class="form-control dano-descripcion" rows="2"
+                          maxlength="500" placeholder="Describe el daño" required></textarea>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">¿Afecta el uso del sanitario o equipo?</label>
+                <select class="form-select dano-afecta">
+                    <?php foreach ($opcionesAfectaUso as $k => $v): ?>
+                        <option value="<?= Html::encode($k) ?>"><?= Html::encode($v) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label">Antigüedad o frecuencia</label>
+                <select class="form-select dano-antiguedad">
+                    <?php foreach ($antiguedades as $k => $v): ?>
+                        <option value="<?= Html::encode($k) ?>"><?= Html::encode($v) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="col-12">
+                <label class="form-label">Fotografía (opcional)</label>
+                <input type="file" class="form-control dano-foto"
+                       accept="image/jpeg,image/png,image/webp">
+            </div>
+        </div>
+    </div>
+</template>
+<?php endif; ?>
+
 <?php
-// error del servidor: pasar al JS para que marque campos específicos
 $erroresJson = json_encode($errores, JSON_UNESCAPED_UNICODE);
 $mapaTabsJson = json_encode($mapaTabs, JSON_UNESCAPED_UNICODE);
+$idPreguntaOtroDanoJson = json_encode($idPreguntaOtroDano);
+$valorSiOtroDanoJson = json_encode($valorSiOtroDano);
 $this->registerJs(<<<JS
 (function () {
     var form = document.getElementById('verificacion-form');
@@ -233,9 +366,10 @@ $this->registerJs(<<<JS
     var btnGuardar = document.getElementById('btn-guardar-verif');
     var mapaTabs = {$mapaTabsJson};
     var erroresServidor = {$erroresJson};
+    var idPreguntaOtroDano = {$idPreguntaOtroDanoJson};
+    var valorSiOtroDano = {$valorSiOtroDanoJson};
 
     // ===== utilidades =====
-
     function activarTab(grupo) {
         var id = mapaTabs[grupo];
         if (!id) return;
@@ -279,8 +413,6 @@ $this->registerJs(<<<JS
         pinError.style.display = 'none';
     }
 
-    // ===== contar errores por tab para badges =====
-
     function actualizarBadges() {
         var grupos = ['limpieza', 'abastecimiento', 'mantenimiento'];
         grupos.forEach(function (grupo) {
@@ -298,14 +430,74 @@ $this->registerJs(<<<JS
         });
     }
 
-    // ===== validación al enviar =====
+    // ===== daños inmobiliarios =====
+    var danosBlock = document.getElementById('danos-inmobiliario-block');
+    var danosContainer = document.getElementById('danos-container');
+    var btnAddDano = document.getElementById('btn-add-dano');
+    var template = document.getElementById('dano-template');
+    var danosJsonInput = document.getElementById('danos_json');
+    var danosVacio = document.getElementById('danos-vacio');
 
+    function renumerarDanos() {
+        if (!danosContainer) return;
+        danosContainer.querySelectorAll('.dano-item').forEach(function (item, i) {
+            item.querySelector('.dano-item-num').textContent = i + 1;
+        });
+        if (danosVacio) {
+            danosVacio.style.display = danosContainer.children.length === 0 ? 'block' : 'none';
+        }
+    }
+
+    function crearDano() {
+        if (!template || !danosContainer) return;
+        var clon = template.content.cloneNode(true);
+        danosContainer.appendChild(clon);
+        renumerarDanos();
+    }
+
+    if (btnAddDano) {
+        btnAddDano.addEventListener('click', function () { crearDano(); });
+    }
+
+    if (danosContainer) {
+        danosContainer.addEventListener('click', function (e) {
+            var btn = e.target.closest('.btn-remove-dano');
+            if (!btn) return;
+            btn.closest('.dano-item').remove();
+            renumerarDanos();
+        });
+    }
+
+    // mostrar/ocultar el bloque de daños según la respuesta a "¿otro daño?"
+    if (idPreguntaOtroDano > 0 && valorSiOtroDano !== null && danosBlock) {
+        document.querySelectorAll('input[name="checklist[' + idPreguntaOtroDano + ']"]').forEach(function (radio) {
+            radio.addEventListener('change', function () {
+                if (radio.checked && radio.value === valorSiOtroDano) {
+                    danosBlock.style.display = 'block';
+                    if (danosContainer && danosContainer.children.length === 0) {
+                        crearDano();
+                    }
+                } else if (radio.checked) {
+                    danosBlock.style.display = 'none';
+                    if (danosContainer) danosContainer.innerHTML = '';
+                    renumerarDanos();
+                }
+            });
+        });
+
+        // si al cargar ya estaba marcado "Sí", mostrar el bloque
+        var radioMarcado = document.querySelector('input[name="checklist[' + idPreguntaOtroDano + ']"]:checked');
+        if (radioMarcado && radioMarcado.value === valorSiOtroDano) {
+            danosBlock.style.display = 'block';
+        }
+    }
+
+    // ===== validación al enviar =====
     form.addEventListener('submit', function (e) {
         var primerError = null;
         var tabConError = null;
         var totalErrores = 0;
 
-        // 1. validar preguntas obligatorias
         var fieldsets = form.querySelectorAll('.verif-pregunta');
         fieldsets.forEach(function (fs) {
             var radios = fs.querySelectorAll('input[type="radio"]');
@@ -326,7 +518,56 @@ $this->registerJs(<<<JS
             }
         });
 
-        // 2. validar PIN
+        // validar daños si el bloque está visible
+        if (danosBlock && danosBlock.style.display !== 'none') {
+            var danoConError = false;
+            danosContainer.querySelectorAll('.dano-item').forEach(function (item) {
+                var tipo = item.querySelector('.dano-tipo').value;
+                var ubicacion = item.querySelector('.dano-ubicacion').value.trim();
+                var descripcion = item.querySelector('.dano-descripcion').value.trim();
+                if (!tipo || !ubicacion || !descripcion) {
+                    danoConError = true;
+                    item.style.borderColor = '#e85d75';
+                } else {
+                    item.style.borderColor = '#e6dcd6';
+                }
+            });
+            if (danoConError) {
+                totalErrores++;
+                if (!primerError) {
+                    primerError = danosBlock;
+                }
+            }
+
+            // serializar daños
+            var items = [];
+            danosContainer.querySelectorAll('.dano-item').forEach(function (item, i) {
+                var tipo = item.querySelector('.dano-tipo').value;
+                var ubicacion = item.querySelector('.dano-ubicacion').value.trim();
+                var descripcion = item.querySelector('.dano-descripcion').value.trim();
+                var afecta = item.querySelector('.dano-afecta').value;
+                var antiguedad = item.querySelector('.dano-antiguedad').value;
+
+                if (tipo && ubicacion && descripcion) {
+                    items.push({
+                        id_tipo_dano: parseInt(tipo, 10),
+                        ubicacion: ubicacion,
+                        descripcion: descripcion,
+                        afecta_uso: afecta,
+                        antiguedad: antiguedad
+                    });
+                }
+
+                // renombrar input de foto
+                var foto = item.querySelector('.dano-foto');
+                if (foto && foto.files.length > 0) {
+                    foto.name = 'dano_foto_' + i;
+                }
+            });
+            danosJsonInput.value = JSON.stringify(items);
+        }
+
+        // validar PIN
         var pinValor = (pinInput.value || '').trim();
         if (!/^[0-9]{4,10}\$/.test(pinValor)) {
             marcarPinInvalido(pinValor === '' ? 'Debes ingresar tu PIN.' : 'El PIN debe ser numérico (4 a 10 dígitos).');
@@ -341,28 +582,22 @@ $this->registerJs(<<<JS
         actualizarBadges();
 
         if (totalErrores === 0) {
-            // todo ok, dejar que el form envíe
             btnGuardar.disabled = true;
             btnGuardar.textContent = 'Guardando...';
             return;
         }
 
-        // hay errores: bloquear envío
         e.preventDefault();
 
-        // ir al tab con error (si no es el actual)
         if (tabConError) {
             activarTab(tabConError);
             setTimeout(function () {
                 scrollYFoco(primerError);
             }, 200);
         } else {
-            // solo el pin: scroll directo
             scrollYFoco(primerError);
         }
     });
-
-    // ===== limpiar errores al corregir =====
 
     form.addEventListener('change', function (e) {
         if (e.target.type === 'radio') {
@@ -378,8 +613,7 @@ $this->registerJs(<<<JS
         }
     });
 
-    // ===== auto-marcar errores del servidor (si los hay) =====
-
+    // auto-marcar errores del servidor
     if (erroresServidor && erroresServidor.length > 0) {
         var primero = null;
         var primerGrupo = null;
@@ -411,15 +645,13 @@ $this->registerJs(<<<JS
             scrollYFoco(primero);
         }
 
-        // mostrar banner arriba
         var banner = document.getElementById('verif-errores-banner');
         if (banner) {
             banner.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
     }
 
-    // ===== evidencia (preview) =====
-
+    // evidencia general
     var evidenciaInput = document.getElementById('evidencia');
     var evidenciaLabel = document.getElementById('evidencia-label');
     var evidenciaPreviewWrap = document.getElementById('evidencia-preview-wrap');

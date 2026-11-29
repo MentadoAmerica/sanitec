@@ -12,12 +12,13 @@ $esNuevo = $model->isNewRecord;
 
 <div class="admin-form">
     <?php $form = ActiveForm::begin([
-        'id' => 'materiales-form',
-        'fieldConfig' => [
-            'labelOptions' => ['class' => 'form-label'],
-            'inputOptions' => ['class' => 'form-control'],
-        ],
-    ]); ?>
+    'id' => 'materiales-form',
+    'options' => ['enctype' => 'multipart/form-data'],
+    'fieldConfig' => [
+        'labelOptions' => ['class' => 'form-label'],
+        'inputOptions' => ['class' => 'form-control'],
+    ],
+]); ?>
 
     <div class="row g-3">
         <div class="col-md-8">
@@ -79,6 +80,33 @@ $esNuevo = $model->isNewRecord;
             ) ?>
         </div>
     </div>
+    <div class="col-12">
+    <label class="form-label" for="material-imagen">Imagen del material (opcional)</label>
+
+    <?php if (!empty($model->imagen)): ?>
+        <?php
+        $srcActual = (bool) preg_match('#^https?://#i', $model->imagen)
+            ? $model->imagen
+            : Yii::getAlias('@web/' . $model->imagen);
+        ?>
+        <div class="material-imagen-actual">
+            <img src="<?= Html::encode($srcActual) ?>"
+                 alt="Imagen actual"
+                 style="max-width:140px;max-height:140px;border-radius:8px;border:1px solid #e6dcd6;object-fit:contain;background:#faf5ee;padding:6px;">
+            <div class="form-text mt-1">Imagen actual. Sube otra para reemplazarla.</div>
+        </div>
+    <?php endif; ?>
+
+    <input type="file"
+           id="material-imagen"
+           name="Materiales[imagenFile]"
+           class="form-control mt-2"
+           accept="image/jpeg,image/png,image/webp">
+
+    <div class="form-text">
+        JPG, PNG o WEBP · máximo 2 MB. Si no subes imagen, se usará un ícono genérico en el almacén.
+    </div>
+</div>
 
     <div class="admin-form-actions">
         <?= Html::submitButton('Guardar', ['class' => 'btn-primary-admin']) ?>

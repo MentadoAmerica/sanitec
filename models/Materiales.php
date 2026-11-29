@@ -4,6 +4,7 @@ namespace app\models;
 
 use Yii;
 
+
 /**
  * This is the model class for table "materiales".
  *
@@ -21,7 +22,11 @@ use Yii;
 class Materiales extends \yii\db\ActiveRecord
 {
 
-
+/**
+ * atributo temporal para el archivo subido (no va a la BD)
+ * @var \yii\web\UploadedFile|null
+ */
+public $imagenFile;
     /**
      * {@inheritdoc}
      */
@@ -45,6 +50,12 @@ class Materiales extends \yii\db\ActiveRecord
             [['estado'], 'integer'],
             [['nombre'], 'string', 'max' => 100],
             [['unidad_medida'], 'string', 'max' => 30],
+            [['imagen'], 'string', 'max' => 500],
+[['imagenFile'], 'file',
+    'extensions' => ['jpg', 'jpeg', 'png', 'webp'],
+    'maxSize' => 2 * 1024 * 1024,
+    'skipOnEmpty' => true,
+],
         ];
     }
 
@@ -79,6 +90,40 @@ class Materiales extends \yii\db\ActiveRecord
      * {@inheritdoc}
      * @return MaterialesQuery the active query used by this AR class.
      */
+
+    /**
+ * mueve el archivo de imagen al directorio definitivo y devuelve la ruta relativa.
+ * si no hay archivo nuevo, devuelve la ruta anterior (o null).
+ */
+public function uploadImagen(): ?string
+{
+    if (!$this->imagenFile) {
+        return $this->imagen;
+    }
+
+    $dir = Yii::getAlias('@webroot/uploads/materiales/' . date('Y/m'));
+    if (!is_dir($dir)) {
+        mkdir($dir, 0775, true);
+    }
+
+    $nombre = Yii::$app->security->generateRandomString(16)
+        . '.' . $this->imagenFile->extension;
+    $rutaCompleta = $dir . '/' . $nombre;
+
+    if ($this->imagenFile->saveAs($rutaCompleta)) {
+        // borrar la imagen anterior si existe
+        if (!empty($this->imagen) && !$this->isNewRecord) {
+            $anterior = Yii::getAlias('@webroot/' . $this->imagen);
+            if (is_file($anterior)) {
+                @unlink($anterior);
+            }
+        }
+        return 'uploads/materiales/' . date('Y/m') . '/' . $nombre;
+    }
+
+    return $this->imagen;
+}
+
     public static function find()
     {
         return new MaterialesQuery(get_called_class());
