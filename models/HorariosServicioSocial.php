@@ -19,19 +19,11 @@ use Yii;
  */
 class HorariosServicioSocial extends \yii\db\ActiveRecord
 {
-
-
-    /**
-     * {@inheritdoc}
-     */
     public static function tableName()
     {
         return 'horarios_servicio_social';
     }
 
-    /**
-     * {@inheritdoc}
-     */
     public function rules()
     {
         return [
@@ -41,55 +33,84 @@ class HorariosServicioSocial extends \yii\db\ActiveRecord
             [['estado'], 'integer'],
             [['nombre_turno'], 'string', 'max' => 50],
             [['dia_semana'], 'string', 'max' => 15],
+            [['nombre_turno'], 'in',
+                'range' => ['Matutino', 'Vespertino'],
+                'message' => 'El turno debe ser Matutino o Vespertino.',
+            ],
+            [['hora_inicio'], 'validarHorario'],
         ];
     }
 
     /**
-     * {@inheritdoc}
+     * valida que:
+     *   - hora_fin > hora_inicio
+     *   - no exista otro horario del mismo turno y día que se solape
      */
+    public function validarHorario($attribute, $params)
+    {
+        if ($this->hasErrors()) {
+            return;
+        }
+
+        if (empty($this->hora_inicio) || empty($this->hora_fin)) {
+            return;
+        }
+
+        // 1. hora_fin debe ser mayor a hora_inicio
+        if (strtotime($this->hora_fin) <= strtotime($this->hora_inicio)) {
+            $this->addError('hora_fin', 'La hora de término debe ser posterior a la hora de inicio.');
+            return;
+        }
+
+        // 2. no debe solaparse con otro horario del mismo turno y día
+        //    condición de solape: (nuevo_inicio < existente_fin) AND (nuevo_fin > existente_inicio)
+        $query = self::find()
+            ->where(['dia_semana' => $this->dia_semana])
+            ->andWhere(['nombre_turno' => $this->nombre_turno])
+            ->andWhere(['estado' => 1])
+            ->andWhere(['<', 'hora_inicio', $this->hora_fin])
+            ->andWhere(['>', 'hora_fin', $this->hora_inicio]);
+
+        if (!$this->isNewRecord && !empty($this->id_horario_ss)) {
+            $query->andWhere(['<>', 'id_horario_ss', $this->id_horario_ss]);
+        }
+
+        $conflicto = $query->one();
+        if ($conflicto !== null) {
+            $this->addError($attribute, sprintf(
+                'Ya existe un horario %s del %s de %s a %s que se cruza con este bloque.',
+                mb_strtolower($this->nombre_turno, 'UTF-8'),
+                mb_strtolower($this->dia_semana, 'UTF-8'),
+                substr($conflicto->hora_inicio, 0, 5),
+                substr($conflicto->hora_fin, 0, 5)
+            ));
+        }
+    }
+
     public function attributeLabels()
     {
         return [
-            'id_horario_ss' => 'Id Horario Ss',
-            'nombre_turno' => 'Nombre Turno',
-            'dia_semana' => 'Dia Semana',
-            'hora_inicio' => 'Hora Inicio',
-            'hora_fin' => 'Hora Fin',
+            'id_horario_ss' => 'ID',
+            'nombre_turno' => 'Turno',
+            'dia_semana' => 'Día',
+            'hora_inicio' => 'Hora de inicio',
+            'hora_fin' => 'Hora de término',
             'estado' => 'Estado',
         ];
     }
 
-    /**
-     * Gets query for [[AlumnoHorariosSses]].
-     *
-     * @return \yii\db\ActiveQuery|AlumnoHorariosSsQuery
-     */
     public function getAlumnoHorariosSses()
     {
         return $this->hasMany(AlumnoHorariosSs::class, ['id_horario_ss' => 'id_horario_ss']);
     }
 
-    /**
-     * Gets query for [[RondasProgramadas]].
-     *
-     * @return \yii\db\ActiveQuery|RondasProgramadasQuery
-     */
     public function getRondasProgramadas()
     {
         return $this->hasMany(RondasProgramadas::class, ['id_horario_ss' => 'id_horario_ss']);
     }
 
-    /**
-     * {@inheritdoc}
-     * @return HorariosServicioSocialQuery the active query used by this AR class.
-     */
-    public function getPersonal()
-{
-    return $this->hasOne(Personal::class, ['id_personal' => 'id_personal']);
-}
     public static function find()
     {
         return new HorariosServicioSocialQuery(get_called_class());
     }
-
 }
