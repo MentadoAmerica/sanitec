@@ -31,9 +31,32 @@ foreach ($turnos as $t) {
         . ' · ' . $t->dia_semana
         . ' · ' . substr($t->hora_inicio, 0, 5) . '-' . substr($t->hora_fin, 0, 5);
 }
+
+// el botón Cancelar regresa al origen (horario o alumno) cuando se llegó desde ahí
+$volver = Yii::$app->request->get('volver');
+$cancelar = ['index'];
+if ($volver === 'horario' && $model->id_horario_ss) {
+    $cancelar = ['/horarios-servicio-social/asignaciones', 'id_horario_ss' => $model->id_horario_ss];
+} elseif ($volver === 'alumno' && $model->id_alumno) {
+    $cancelar = ['/alumnos-servicio-social/view', 'id_alumno' => $model->id_alumno];
+}
 ?>
 
 <div class="admin-form">
+    <?php if (!$opcionesAlumnos || !$opcionesTurnos): ?>
+        <div class="admin-alert admin-alert-warning">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+            <div>
+                <?php if (!$opcionesAlumnos): ?>
+                    No hay alumnos activos. <?= Html::a('Registrar alumno', ['/alumnos-servicio-social/create'], ['class' => 'fw-semibold']) ?>.
+                <?php endif; ?>
+                <?php if (!$opcionesTurnos): ?>
+                    No hay horarios activos. <?= Html::a('Crear horario', ['/horarios-servicio-social/create'], ['class' => 'fw-semibold']) ?>.
+                <?php endif; ?>
+            </div>
+        </div>
+    <?php endif; ?>
+
     <?php $form = ActiveForm::begin([
         'id' => 'alumno-horarios-ss-form',
         'fieldConfig' => [
@@ -72,7 +95,7 @@ foreach ($turnos as $t) {
 
     <div class="admin-form-actions">
         <?= Html::submitButton('Guardar', ['class' => 'btn-primary-admin']) ?>
-        <?= Html::a('Cancelar', ['index'], ['class' => 'btn-cancel-admin']) ?>
+        <?= Html::a('Cancelar', $cancelar, ['class' => 'btn-cancel-admin']) ?>
     </div>
 
     <?php ActiveForm::end(); ?>

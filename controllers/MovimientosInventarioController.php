@@ -94,6 +94,9 @@ class MovimientosInventarioController extends Controller
         if (!in_array($tipo, ['entrada', 'salida'], true)) {
             $tipo = 'entrada';
         }
+        if ($tipo === 'salida') {
+            return $this->redirect(['create-salida']);
+        }
 
         $model = new MovimientosInventario();
         $model->tipo_movimiento = $tipo === 'entrada' ? 'Entrada por compra' : 'Entrega a intendente';

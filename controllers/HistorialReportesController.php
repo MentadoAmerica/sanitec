@@ -4,8 +4,10 @@ namespace app\controllers;
 
 use app\models\HistorialReportes;
 use app\models\HistorialReportesSearch;
+use app\models\AccesoRol;
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
+use yii\filters\AccessControl;
 use yii\filters\VerbFilter;
 
 /**
@@ -21,6 +23,16 @@ class HistorialReportesController extends Controller
         return array_merge(
             parent::behaviors(),
             [
+                'access' => [
+                    'class' => AccessControl::class,
+                    'rules' => [
+                        [
+                            'allow' => true,
+                            'roles' => ['@'],
+                            'matchCallback' => static fn () => AccesoRol::esAdmin(),
+                        ],
+                    ],
+                ],
                 'verbs' => [
                     'class' => VerbFilter::className(),
                     'actions' => [

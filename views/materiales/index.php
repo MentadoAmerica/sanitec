@@ -23,9 +23,6 @@ $esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
         <div>
             <span class="admin-eyebrow">Inventario</span>
             <h1 class="admin-page-title">Inventario de materiales</h1>
-            <p class="admin-page-subtitle">
-                <?= number_format($dataProvider->getTotalCount()) ?> materiales en el catálogo
-            </p>
         </div>
         <div class="admin-page-actions">
            <?php if ($esAdmin): ?>
@@ -72,7 +69,7 @@ $esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
             'filterModel' => $searchModel,
             'tableOptions' => ['class' => 'table admin-table align-middle mb-0'],
             'headerRowOptions' => ['class' => 'admin-table-head'],
-            'summary' => 'Mostrando {begin} a {end} de {total} registros',
+            'summary' => 'Mostrando {begin} a {end} de {totalCount} registros',
             'emptyText' => 'No hay materiales registrados.',
             'rowOptions' => function ($m) {
                 if ($m->estado == 1 && $m->stock_actual <= $m->stock_minimo) {

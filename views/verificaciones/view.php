@@ -1,5 +1,7 @@
 <?php
 
+use app\models\EstadoEspecial;
+use app\models\ServicioEvidencias;
 use yii\helpers\Html;
 
 /** @var yii\web\View $this */
@@ -7,6 +9,9 @@ use yii\helpers\Html;
 /** @var app\models\RespuestasVerificacion[] $respuestas */
 /** @var app\models\PreguntasVerificacion[] $preguntasPorId */
 /** @var app\models\Reportes[] $reportes */
+/** @var app\models\ReportesDanos[] $articulos */
+/** @var app\models\EvidenciasFotograficas[] $evidencias */
+/** @var app\models\ObservacionesReporte[] $observaciones */
 
 $this->title = 'Verificación #' . $model->id_verificacion;
 $this->params['breadcrumbs'][] = ['label' => 'Rondas del día', 'url' => ['/rondas-programadas/index']];
@@ -14,6 +19,8 @@ $this->params['breadcrumbs'][] = $this->title;
 
 $sanitario = $model->sanitario;
 $edificio = $sanitario ? $sanitario->edificio : null;
+$estadoEspecial = $model->hasAttribute('estado_especial') ? $model->estado_especial : null;
+$esAlumno = (int) Yii::$app->user->identity->id_rol === 2;
 ?>
 
 <section class="admin-page">
@@ -32,6 +39,20 @@ $edificio = $sanitario ? $sanitario->edificio : null;
             <?= Html::a('Rondas del día', ['/rondas-programadas/index'], ['class' => 'btn-cancel-admin']) ?>
         </div>
     </header>
+
+    <?php if ($estadoEspecial === EstadoEspecial::PENDIENTE): ?>
+        <div class="admin-alert admin-alert-warning">
+            <i class="bi bi-hourglass-split"></i>
+            <div>
+                <strong>Revisión especial pendiente.</strong> La ronda se completará al registrar los daños especiales.
+                <?php if ($esAlumno): ?>
+                    <?= Html::a('Continuar revisión especial', ['especial', 'id_verificacion' => $model->id_verificacion], ['class' => 'btn-primary-admin ms-2']) ?>
+                <?php endif; ?>
+            </div>
+        </div>
+    <?php elseif ($estadoEspecial !== null): ?>
+        <p class="admin-muted-count"><i class="bi bi-info-circle me-1"></i><?= Html::encode(EstadoEspecial::etiqueta($estadoEspecial)) ?></p>
+    <?php endif; ?>
 
     <?php if ($model->resultado_general === 'Cumple'): ?>
         <div class="admin-alert admin-alert-warning" style="background:#f4faf4;border-color:#c5ddb8;color:#2f6b3a;">
@@ -65,7 +86,9 @@ $edificio = $sanitario ? $sanitario->edificio : null;
                             <tr>
                                 <td><?= Html::encode($p ? $p->pregunta : 'Pregunta #' . $r->id_pregunta) ?></td>
                                 <td>
-                                    <?php if ($p): ?>
+                                    <?php if ($r->hasAttribute('respuesta_texto') && $r->respuesta_texto !== null && $r->respuesta_texto !== ''): ?>
+                                        <?= Html::encode($r->respuesta_texto) ?>
+                                    <?php elseif ($p): ?>
                                         <?php $opciones = $p->getOptions(); ?>
                                         <?= Html::encode($opciones[$r->respuesta] ?? $r->respuesta) ?>
                                     <?php else: ?>
@@ -78,33 +101,74 @@ $edificio = $sanitario ? $sanitario->edificio : null;
                 </table>
             </div>
 
+            <?php if (!empty($articulos)): ?>
+                <div class="admin-card mt-3">
+                    <h2 class="h6 fw-bold mb-3"><i class="bi bi-tools me-1"></i>Artículos afectados registrados</h2>
+                    <table class="table admin-table mb-0">
+                        <thead class="admin-table-head">
+                            <tr><th>Tipo de daño</th><th>Ubicación</th><th>Descripción</th><th>Reporte</th></tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($articulos as $a): ?>
+                                <tr>
+                                    <td><?= Html::encode($a->tipoDano ? $a->tipoDano->nombre : '—') ?></td>
+                                    <td><?= Html::encode($a->ubicacion_especifica ?: '—') ?></td>
+                                    <td><?= Html::encode($a->descripcion ?: '—') ?></td>
+                                    <td><?= Html::a('#' . $a->id_reporte, ['/reportes/view', 'id_reporte' => $a->id_reporte]) ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+
+            <?php if (!empty($observaciones)): ?>
+                <div class="admin-card mt-3">
+                    <h2 class="h6 fw-bold mb-2">Observaciones agregadas a reportes existentes</h2>
+                    <?php foreach ($observaciones as $o): ?>
+                        <div class="mb-2">
+                            <strong><?= Html::encode($o->getTipoTexto()) ?></strong> ·
+                            <?= Html::a('Reporte #' . $o->id_reporte, ['/reportes/view', 'id_reporte' => $o->id_reporte]) ?>
+                            <p class="mb-0 small"><?= nl2br(Html::encode($o->observacion)) ?></p>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+
             <?php if (!empty($model->observaciones)): ?>
                 <div class="admin-card mt-3">
                     <h2 class="h6 fw-bold mb-2">Observaciones</h2>
                     <p class="mb-0"><?= nl2br(Html::encode($model->observaciones)) ?></p>
                 </div>
             <?php endif; ?>
-        </div>
 
-        <?php if (!empty($model->evidencia_foto)): ?>
-    <div class="admin-card mt-3">
-        <h2 class="h6 fw-bold mb-2">
-            <i class="bi bi-camera me-1"></i>Evidencia fotográfica
-        </h2>
-        <?php
-        $esUrl = (bool) preg_match('#^https?://#i', $model->evidencia_foto);
-        $src = $esUrl
-            ? $model->evidencia_foto
-            : Yii::getAlias('@web/' . $model->evidencia_foto);
-        ?>
-        <a href="<?= Html::encode($src) ?>" target="_blank" rel="noopener">
-            <img src="<?= Html::encode($src) ?>"
-                 alt="Evidencia de la verificación"
-                 style="max-width:100%;max-height:420px;border-radius:10px;border:1px solid #e6dcd6;display:block;">
-        </a>
-        <div class="form-text mt-2">Clic en la imagen para verla en tamaño completo.</div>
-    </div>
-<?php endif; ?>
+            <?php
+            $fotos = [];
+            if (!empty($model->evidencia_foto)) {
+                $fotos[$model->evidencia_foto] = 'Evidencia general';
+            }
+            foreach ($evidencias as $ev) {
+                $fotos[$ev->ruta] = $ev->id_reporte_dano ? 'Artículo afectado' : ($ev->id_observacion ? 'Observación' : ($ev->id_reporte ? 'Daño especial' : 'Evidencia general'));
+            }
+            ?>
+            <?php if (!empty($fotos)): ?>
+                <div class="admin-card mt-3">
+                    <h2 class="h6 fw-bold mb-2"><i class="bi bi-camera me-1"></i>Evidencias fotográficas</h2>
+                    <div class="row g-2">
+                        <?php foreach ($fotos as $ruta => $etiqueta): ?>
+                            <?php $src = ServicioEvidencias::url($ruta); ?>
+                            <div class="col-6 col-md-4">
+                                <a href="<?= Html::encode($src) ?>" target="_blank" rel="noopener">
+                                    <img src="<?= Html::encode($src) ?>" alt="<?= Html::encode($etiqueta) ?>" loading="lazy"
+                                         style="width:100%;max-height:200px;object-fit:cover;border-radius:8px;border:1px solid #e6dcd6;">
+                                </a>
+                                <div class="small text-muted"><?= Html::encode($etiqueta) ?></div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
+        </div>
 
         <div class="col-12 col-lg-5">
             <div class="admin-card">

@@ -26,9 +26,6 @@ $this->params['breadcrumbs'][] = $this->title;
         <div>
             <span class="admin-eyebrow">Administración</span>
             <h1 class="admin-page-title">Roles</h1>
-            <p class="admin-page-subtitle">
-                <?= number_format($dataProvider->getTotalCount()) ?> roles configurados
-            </p>
         </div>
         
         <div class="admin-page-actions">
@@ -46,7 +43,7 @@ $this->params['breadcrumbs'][] = $this->title;
             'filterModel' => $searchModel,
             'tableOptions' => ['class' => 'table admin-table align-middle mb-0'],
             'headerRowOptions' => ['class' => 'admin-table-head'],
-            'summary' => 'Mostrando {begin} a {end} de {total} registros',
+            'summary' => 'Mostrando {begin} a {end} de {totalCount} registros',
             'emptyText' => 'No hay roles registrados.',
             'columns' => [
                 [

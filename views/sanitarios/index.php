@@ -42,9 +42,6 @@ CSS);
         <div>
             <span class="admin-eyebrow">Administración</span>
             <h1 class="admin-page-title">Sanitarios</h1>
-            <p class="admin-page-subtitle">
-                <?= number_format($dataProvider->getTotalCount()) ?> sanitarios registrados
-            </p>
         </div>
         <div class="admin-page-actions">
             <?= Html::a(
@@ -61,7 +58,7 @@ CSS);
             'filterModel' => $searchModel,
             'tableOptions' => ['class' => 'table admin-table align-middle mb-0'],
             'headerRowOptions' => ['class' => 'admin-table-head'],
-            'summary' => 'Mostrando {begin} a {end} de {total} registros',
+            'summary' => 'Mostrando {begin} a {end} de {totalCount} registros',
             'emptyText' => 'No hay sanitarios registrados.',
             'columns' => [
                 // ❌ Columna ID eliminada para liberar espacio

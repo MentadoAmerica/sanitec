@@ -18,7 +18,11 @@ use Yii;
  */
 class AlumnosServicioSocial extends \yii\db\ActiveRecord
 {
+    /** Marca para generar un PIN nuevo al guardar (solo si no se escribe uno explícitamente). */
+    public $regenerarPin = false;
 
+    /** PIN generado automáticamente en este guardado; solo vive en memoria para mostrarlo una vez. */
+    public ?string $pinGenerado = null;
 
     /**
      * {@inheritdoc}
@@ -37,36 +41,69 @@ class AlumnosServicioSocial extends \yii\db\ActiveRecord
         [['id_usuario'], 'required'],
         [['id_usuario', 'estado'], 'integer'],
         [['matricula'], 'string', 'max' => 30],
+        [['pin'], 'trim'],
         [['pin'], 'string', 'max' => 10],
         [['pin'], 'match', 'pattern' => '/^[0-9]{4,10}$/', 'message' => 'El PIN debe tener entre 4 y 10 dígitos numéricos.'],
         [['id_usuario'], 'unique'],
         [['matricula'], 'unique'],
-        [['pin'], 'unique'],
+        [['pin'], 'unique', 'message' => 'Ese PIN ya está asignado a otro alumno.'],
+        [['regenerarPin'], 'boolean'],
         [['id_usuario'], 'exist', 'targetClass' => Usuarios::class, 'targetAttribute' => 'id_usuario'],
         [['estado'], 'default', 'value' => 1],
     ];
 }
 
-public function beforeSave($insert)
+/**
+ * Asegura el PIN antes de validar: un campo vacío conserva el PIN existente; si el alumno no tiene PIN
+ * (o se pidió uno nuevo) se genera uno aleatorio. Un PIN escrito explícitamente reemplaza al anterior.
+ */
+public function beforeValidate()
 {
-    if (!parent::beforeSave($insert)) {
-        return false;
+    $this->pinGenerado = null;
+    $escrito = $this->pin === null ? '' : trim((string) $this->pin);
+    $actual = $this->isNewRecord ? null : (string) $this->getOldAttribute('pin');
+
+    if ($escrito !== '') {
+        $this->pin = $escrito;
+    } elseif ($actual !== null && $actual !== '' && !$this->regenerarPin) {
+        $this->pin = $actual;
+    } else {
+        try {
+            $this->pin = self::generatePin();
+            $this->pinGenerado = $this->pin;
+        } catch (\Throwable $e) {
+            Yii::error('No se pudo generar el PIN: ' . $e->getMessage(), __METHOD__);
+            $this->pin = $actual !== null && $actual !== '' ? $actual : null;
+            $this->addError('pin', 'No se pudo generar el PIN. Intenta guardar de nuevo.');
+
+            return false;
+        }
     }
 
-    if ($insert && empty($this->pin)) {
-        $this->pin = self::generatePin();
-    }
-
-    return true;
+    return parent::beforeValidate();
 }
 
 public static function generatePin(): string
 {
-    do {
+    for ($intentos = 0; $intentos < 50; $intentos++) {
         $pin = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-    } while (self::find()->where(['pin' => $pin])->exists());
+        if (!self::find()->where(['pin' => $pin])->exists()) {
+            return $pin;
+        }
+    }
 
-    return $pin;
+    throw new \RuntimeException('No se encontró un PIN libre.');
+}
+
+/** Confirma en la base que el alumno quedó con PIN (consulta directa, sin usar el valor en memoria). */
+public function tienePinGuardado(): bool
+{
+    if ($this->isNewRecord || !$this->id_alumno) {
+        return false;
+    }
+    $pin = self::find()->select('pin')->where(['id_alumno' => $this->id_alumno])->scalar();
+
+    return $pin !== false && $pin !== null && $pin !== '';
 }
 
 public static function findByPin(string $pin): ?self

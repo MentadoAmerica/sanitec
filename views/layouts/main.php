@@ -33,7 +33,12 @@ AppAsset::register($this);
     <div id="sanitec-main" class="sanitec-main">
         <div class="container-fluid py-4">
 
-            <?php if (isset($this->params['breadcrumbs'])): ?>
+            <?php
+            // la ruta se omite cuando solo repite el título principal de la página
+            $migas = $this->params['breadcrumbs'] ?? [];
+            $migaRedundante = count($migas) === 1 && is_string(reset($migas)) && reset($migas) === $this->title;
+            ?>
+            <?php if ($migas !== [] && !$migaRedundante): ?>
                 <nav aria-label="breadcrumb" class="mb-3">
                     <ol class="breadcrumb mb-0">
                         <?php foreach ($this->params['breadcrumbs'] as $i => $crumb): ?>

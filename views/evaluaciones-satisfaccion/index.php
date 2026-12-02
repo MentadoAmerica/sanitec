@@ -12,7 +12,6 @@ $this->params['breadcrumbs'][] = $this->title;
         <div>
             <span class="admin-eyebrow">Administración</span>
             <h1 class="admin-page-title">Encuestas de satisfacción</h1>
-            <p class="admin-page-subtitle">Listado de respuestas registradas por sanitario y turno.</p>
         </div>
         <div class="admin-page-actions">
             <?= Html::a('Administrar preguntas', ['preguntas'], ['class' => 'btn-primary-admin']) ?>
@@ -24,7 +23,7 @@ $this->params['breadcrumbs'][] = $this->title;
             'dataProvider' => $dataProvider,
             'tableOptions' => ['class' => 'table admin-table align-middle mb-0'],
             'headerRowOptions' => ['class' => 'admin-table-head'],
-            'summary' => 'Mostrando {begin} a {end} de {total} registros',
+            'summary' => 'Mostrando {begin} a {end} de {totalCount} registros',
             'emptyText' => 'No hay encuestas registradas.',
             'columns' => [
                 ['attribute' => 'id_evaluacion', 'label' => 'ID'],

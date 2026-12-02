@@ -44,9 +44,6 @@ $pdfUrl = array_merge(['export', 'formato' => 'pdf'], $exportParams);
         <div>
             <span class="admin-eyebrow">Inventario</span>
             <h1 class="admin-page-title"><?= Html::encode($this->title) ?></h1>
-            <p class="admin-page-subtitle">
-                <?= number_format($dataProvider->getTotalCount()) ?> movimientos registrados
-            </p>
         </div>
         <div class="admin-page-actions">
             <?= Html::a('Volver al catálogo', ['/materiales/index'], ['class' => 'btn-secondary-admin']) ?>
@@ -90,7 +87,7 @@ $pdfUrl = array_merge(['export', 'formato' => 'pdf'], $exportParams);
             'filterModel' => $searchModel,
             'tableOptions' => ['class' => 'table admin-table align-middle mb-0'],
             'headerRowOptions' => ['class' => 'admin-table-head'],
-            'summary' => 'Mostrando {begin} a {end} de {total} registros',
+            'summary' => 'Mostrando {begin} a {end} de {totalCount} registros',
             'emptyText' => 'No hay movimientos registrados en este periodo.',
             'columns' => [
                 [

@@ -1,5 +1,11 @@
 <?php
 
+use app\models\Esquema;
+use app\models\EvidenciasFotograficas;
+use app\models\ObservacionesReporte;
+use app\models\Reportes;
+use app\models\ReportesDanos;
+use app\models\ServicioEvidencias;
 use yii\helpers\Html;
 use yii\widgets\DetailView;
 
@@ -16,17 +22,61 @@ $esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
 $puedeEditar = $esAdmin && $model->estado !== 'Cerrado';
 $siguientes = $model->getSiguientesEstados();
 $puedeDevolver = $esAdmin && $model->estado === 'Atendido';
+$conEspecial = Esquema::reportesEspeciales();
 
-$antiguedadesTexto = [
-    'primera_vez' => 'Primera vez que se nota hoy',
-    'varios_dias' => 'Lleva varios días sin atenderse',
-    'recurrente' => 'Ocurre de forma recurrente',
-];
-$afectaUsoTexto = [
-    'si' => 'Sí, afecta el uso',
-    'no' => 'No afecta el uso',
-    'no_determinado' => 'No se pudo determinar',
-];
+// artículos afectados, observaciones posteriores y evidencias (consultas de solo lectura)
+$articulos = ReportesDanos::find()->with(['tipoDano'])->where(['id_reporte' => $model->id_reporte])
+    ->orderBy(['id_reporte_dano' => SORT_ASC])->all();
+$pendientes = $model->contarArticulosPendientes();
+if ($pendientes > 0) {
+    $siguientes = array_values(array_diff($siguientes, ['Cerrado']));
+}
+$observacionesPosteriores = [];
+$evidenciasPorArticulo = [];
+$evidenciasPorObservacion = [];
+$evidenciasGenerales = [];
+if ($conEspecial) {
+    $observacionesPosteriores = ObservacionesReporte::find()->with(['usuario'])
+        ->where(['id_reporte' => $model->id_reporte])->orderBy(['fecha_hora' => SORT_ASC])->all();
+    $ids = array_map(static fn ($a) => (int) $a->id_reporte_dano, $articulos);
+    $idsObs = array_map(static fn ($o) => (int) $o->id_observacion, $observacionesPosteriores);
+    $condicion = ['or', ['id_reporte' => $model->id_reporte]];
+    if ($ids !== []) {
+        $condicion[] = ['id_reporte_dano' => $ids];
+    }
+    if ($idsObs !== []) {
+        $condicion[] = ['id_observacion' => $idsObs];
+    }
+    foreach (EvidenciasFotograficas::find()->where($condicion)->orderBy(['id_evidencia' => SORT_ASC])->all() as $ev) {
+        if ($ev->id_reporte_dano) {
+            $evidenciasPorArticulo[(int) $ev->id_reporte_dano][] = $ev->ruta;
+        } elseif ($ev->id_observacion) {
+            $evidenciasPorObservacion[(int) $ev->id_observacion][] = $ev->ruta;
+        } else {
+            $evidenciasGenerales[] = $ev->ruta;
+        }
+    }
+}
+if (!empty($model->evidencia_foto)) {
+    array_unshift($evidenciasGenerales, $model->evidencia_foto);
+}
+$miniaturas = static function (array $rutas): string {
+    $html = '';
+    foreach (array_unique($rutas) as $ruta) {
+        $src = ServicioEvidencias::url($ruta);
+        $html .= Html::a(
+            Html::img($src, ['alt' => 'Evidencia', 'loading' => 'lazy',
+                'style' => 'width:84px;height:84px;object-fit:cover;border-radius:6px;border:1px solid #e6dcd6;margin:2px;']),
+            $src,
+            ['target' => '_blank', 'rel' => 'noopener']
+        );
+    }
+
+    return $html;
+};
+
+$antiguedadesTexto = ReportesDanos::ANTIGUEDAD;
+$afectaUsoTexto = ReportesDanos::AFECTA_USO;
 ?>
 
 <section class="admin-page">
@@ -89,9 +139,14 @@ $afectaUsoTexto = [
                         ],
                         [
                             'label' => 'Origen',
-                            'value' => $model->id_verificacion
-                                ? 'Verificación #' . $model->id_verificacion
-                                : 'Reporte directo',
+                            'value' => ($model->hasAttribute('origen') ? (Reportes::ORIGENES[$model->origen] ?? $model->origen) . ' · ' : '')
+                                . ($model->id_verificacion ? 'Verificación #' . $model->id_verificacion : 'Reporte directo'),
+                        ],
+                        [
+                            'label' => 'Artículos afectados',
+                            'value' => count($articulos) > 0
+                                ? count($articulos) . ($conEspecial ? ' (' . $pendientes . ' pendiente(s))' : '')
+                                : '—',
                         ],
                         [
                             'attribute' => 'descripcion',
@@ -99,12 +154,9 @@ $afectaUsoTexto = [
                             'value' => $model->descripcion ?: '—',
                         ],
                         [
-                            'attribute' => 'evidencia_foto',
-                            'label' => 'Evidencia',
+                            'label' => 'Evidencias',
                             'format' => 'raw',
-                            'value' => $model->evidencia_foto
-                                ? Html::a('Ver evidencia', $model->evidencia_foto, ['target' => '_blank', 'rel' => 'noopener'])
-                                : '—',
+                            'value' => $evidenciasGenerales !== [] ? $miniaturas($evidenciasGenerales) : '—',
                         ],
                         [
                             'attribute' => 'fecha_cierre',
@@ -122,51 +174,105 @@ $afectaUsoTexto = [
                 ]); ?>
             </div>
 
-            <?php if ($reporteDano !== null): ?>
+            <?php if (!empty($articulos)): ?>
                 <div class="admin-card mt-3">
                     <h3 class="admin-form-section-title mb-3">
-                        <i class="bi bi-tools me-1"></i>Detalle del daño inmobiliario
+                        <i class="bi bi-tools me-1"></i>Artículos afectados (<?= count($articulos) ?>)
                     </h3>
-                    <?= DetailView::widget([
-                        'model' => $reporteDano,
-                        'options' => ['class' => 'table admin-table admin-detail-table mb-0'],
-                        'attributes' => [
-                            [
-                                'label' => 'Tipo de daño',
-                                'value' => $reporteDano->tipoDano ? $reporteDano->tipoDano->nombre : '—',
-                            ],
-                            [
-                                'attribute' => 'ubicacion_especifica',
-                                'label' => 'Ubicación específica',
-                                'value' => $reporteDano->ubicacion_especifica ?: '—',
-                            ],
-                            [
-                                'attribute' => 'descripcion',
-                                'label' => 'Descripción',
-                                'value' => $reporteDano->descripcion ?: '—',
-                            ],
-                            [
-                                'label' => '¿Afecta el uso?',
-                                'value' => $afectaUsoTexto[$reporteDano->afecta_uso] ?? '—',
-                            ],
-                            [
-                                'label' => 'Antigüedad / frecuencia',
-                                'value' => $antiguedadesTexto[$reporteDano->antiguedad] ?? '—',
-                            ],
-                            [
-                                'label' => 'Evidencia específica',
-                                'format' => 'raw',
-                                'value' => $reporteDano->evidencia_foto
-                                    ? Html::a('Ver evidencia del daño', $reporteDano->evidencia_foto, ['target' => '_blank', 'rel' => 'noopener'])
-                                    : '—',
-                            ],
-                        ],
-                    ]); ?>
+                    <?php foreach ($articulos as $i => $a): ?>
+                        <?php $atendido = !$a->estaPendiente(); ?>
+                        <div class="border rounded p-3 mb-2" style="<?= $atendido ? 'background:#f4faf4;' : '' ?>">
+                            <div class="d-flex justify-content-between flex-wrap gap-2">
+                                <strong>Artículo <?= $i + 1 ?> · <?= Html::encode($a->tipoDano ? $a->tipoDano->nombre : 'Daño') ?></strong>
+                                <?php if ($conEspecial): ?>
+                                    <span class="admin-badge <?= $atendido ? 'admin-badge-active' : 'admin-badge-warning' ?>">
+                                        <?= $atendido ? 'Atendido' : 'Pendiente' ?>
+                                    </span>
+                                <?php endif; ?>
+                            </div>
+                            <div class="small mt-1"><strong>Ubicación:</strong> <?= Html::encode($a->ubicacion_especifica ?: '—') ?></div>
+                            <div class="small"><strong>Descripción:</strong> <?= Html::encode($a->descripcion ?: '—') ?></div>
+                            <div class="small text-muted">
+                                <?= Html::encode($afectaUsoTexto[$a->afecta_uso] ?? '—') ?> ·
+                                <?= Html::encode($antiguedadesTexto[$a->antiguedad] ?? '—') ?>
+                                <?php if ($conEspecial && $a->id_verificacion): ?>
+                                    · Verificación #<?= (int) $a->id_verificacion ?>
+                                <?php endif; ?>
+                            </div>
+                            <?php
+                            $fotosArticulo = $evidenciasPorArticulo[(int) $a->id_reporte_dano] ?? [];
+                            if (!empty($a->evidencia_foto)) {
+                                array_unshift($fotosArticulo, $a->evidencia_foto);
+                            }
+                            ?>
+                            <?php if ($fotosArticulo !== []): ?>
+                                <div class="mt-2"><?= $miniaturas($fotosArticulo) ?></div>
+                            <?php endif; ?>
+                            <?php if ($conEspecial && $atendido && $a->observacion_atencion): ?>
+                                <div class="small mt-1"><strong>Atención:</strong> <?= Html::encode($a->observacion_atencion) ?></div>
+                            <?php endif; ?>
+                            <?php if ($conEspecial && $esAdmin && $model->estado !== 'Cerrado'): ?>
+                                <?= Html::beginForm(['/reportes-especiales/atender-articulo', 'id_reporte_dano' => $a->id_reporte_dano], 'post', ['class' => 'd-flex gap-2 mt-2 flex-wrap']) ?>
+                                    <?php if (!$atendido): ?>
+                                        <input type="hidden" name="accion" value="atender">
+                                        <input type="text" name="observacion" class="form-control form-control-sm" style="max-width:320px;" maxlength="2000" placeholder="Nota de atención (opcional)">
+                                        <button type="submit" class="btn-secondary-admin btn-sm">Marcar como atendido</button>
+                                    <?php else: ?>
+                                        <input type="hidden" name="accion" value="reabrir">
+                                        <button type="submit" class="btn-cancel-admin btn-sm">Marcar como pendiente</button>
+                                    <?php endif; ?>
+                                <?= Html::endForm() ?>
+                            <?php endif; ?>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+
+            <?php if (!empty($observacionesPosteriores)): ?>
+                <div class="admin-card mt-3">
+                    <h3 class="admin-form-section-title mb-3">Observaciones posteriores</h3>
+                    <?php foreach ($observacionesPosteriores as $o): ?>
+                        <div class="border-start ps-3 mb-3">
+                            <div class="small text-muted">
+                                <?= Html::encode(Yii::$app->formatter->asDatetime($o->fecha_hora, 'php:d/m/Y H:i')) ?>
+                                · <?= Html::encode($o->getTipoTexto()) ?>
+                                <?= $o->usuario ? ' · ' . Html::encode($o->usuario->getNombreCompleto()) : '' ?>
+                                <?php if ($o->id_reporte_relacionado): ?>
+                                    · relacionado con <?= Html::a('#' . (int) $o->id_reporte_relacionado, ['view', 'id_reporte' => $o->id_reporte_relacionado]) ?>
+                                <?php endif; ?>
+                            </div>
+                            <p class="mb-1"><?= nl2br(Html::encode($o->observacion)) ?></p>
+                            <?php if (!empty($evidenciasPorObservacion[(int) $o->id_observacion])): ?>
+                                <div><?= $miniaturas($evidenciasPorObservacion[(int) $o->id_observacion]) ?></div>
+                            <?php endif; ?>
+                        </div>
+                    <?php endforeach; ?>
                 </div>
             <?php endif; ?>
         </div>
 
         <div class="col-12 col-lg-4">
+            <?php if ($esAdmin && $pendientes > 0 && $model->estado !== 'Cerrado'): ?>
+                <div class="admin-alert admin-alert-warning mb-3">
+                    <i class="bi bi-info-circle-fill"></i>
+                    <div>Hay <?= (int) $pendientes ?> artículo(s) pendiente(s). Márcalos como atendidos antes de cerrar el reporte.</div>
+                </div>
+            <?php endif; ?>
+
+            <?php if ($esAdmin && $model->estado !== 'Cerrado'): ?>
+                <div class="admin-card mb-3">
+                    <h3 class="admin-form-section-title">Prioridad</h3>
+                    <?= Html::beginForm(['/reportes-especiales/cambiar-prioridad', 'id_reporte' => $model->id_reporte], 'post') ?>
+                        <div class="mb-2">
+                            <?= Html::dropDownList('prioridad', $model->prioridad ?: 'normal', Reportes::PRIORIDADES, ['class' => 'form-select', 'id' => 'prioridad-cambio']) ?>
+                        </div>
+                        <div class="mb-2">
+                            <input type="text" name="motivo" class="form-control" maxlength="500" placeholder="Motivo del cambio (opcional)">
+                        </div>
+                        <?= Html::submitButton('Cambiar prioridad', ['class' => 'btn-secondary-admin w-100']) ?>
+                    <?= Html::endForm() ?>
+                </div>
+            <?php endif; ?>
             <?php if ($esAdmin && !empty($siguientes)): ?>
                 <div class="admin-card mb-3">
                     <h3 class="admin-form-section-title">Cambiar estado</h3>

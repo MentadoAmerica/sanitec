@@ -18,9 +18,6 @@ $this->params['breadcrumbs'][] = $this->title;
         <div>
             <span class="admin-eyebrow">Servicio Social</span>
             <h1 class="admin-page-title">Programar ronda</h1>
-            <p class="admin-page-subtitle">
-                Selecciona fecha, turno y los sanitarios que se revisarán en esta ronda.
-            </p>
         </div>
     </header>
 

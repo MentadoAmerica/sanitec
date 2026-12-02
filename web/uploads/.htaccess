@@ -2,6 +2,19 @@
     Require all denied
 </FilesMatch>
 
+# evidencias fotográficas: solo se consultan mediante index.php?r=evidencias/ver (con autorización)
+<If "%{REQUEST_URI} =~ m#/uploads/(verificaciones|reportes)/#">
+    Require all denied
+</If>
+
+# nunca interpretar contenido subido como HTML/SVG/script
+<FilesMatch "\.(html?|svg|svgz|xml|js)$">
+    Require all denied
+</FilesMatch>
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+</IfModule>
+
 Options -Indexes
 Options -ExecCGI
 AddHandler cgi-script .php .pl .py .jsp .asp .htm .shtml .sh .cgi

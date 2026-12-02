@@ -5,6 +5,9 @@
 /web/uploads/materiales/*
 !/web/uploads/materiales/.gitkeep
 
+# evidencias fotográficas privadas (fuera de web/)
+/privado/
+
 # Environment configuration
 .env.local
 

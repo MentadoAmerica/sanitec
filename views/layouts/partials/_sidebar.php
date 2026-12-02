@@ -43,6 +43,7 @@ if (Yii::$app->user->isGuest) {
             'icon' => 'bi-clipboard-check',
             'children' => [
                 ['label' => 'Reportes e incidencias', 'url' => ['/reportes/index'], 'icon' => 'bi-exclamation-triangle'],
+                ['label' => 'Reportes especiales', 'url' => ['/reportes-especiales/index'], 'icon' => 'bi-tools'],
                 ['label' => 'Seguimiento de servicios', 'url' => ['/servicios/index'], 'icon' => 'bi-clock-history'],
             ],
         ],
@@ -51,6 +52,7 @@ if (Yii::$app->user->isGuest) {
             'icon' => 'bi-mortarboard',
             'children' => [
                 ['label' => 'Turnos de servicio social', 'url' => ['/horarios-servicio-social/index'], 'icon' => 'bi-calendar-week'],
+                ['label' => 'Inscripción a turnos', 'url' => ['/alumno-horarios-ss/index'], 'icon' => 'bi-person-check'],
                 ['label' => 'Programar rondas', 'url' => ['/rondas-programadas/create'], 'icon' => 'bi-signpost-split'],
                 ['label' => 'Alumnos de servicio social', 'url' => ['/alumnos-servicio-social/index'], 'icon' => 'bi-people'],
             ],
@@ -88,10 +90,13 @@ if (Yii::$app->user->isGuest) {
     ],
 ],
 [
-    'label' => 'Preguntas de verificación',
+    'label' => 'Cuestionarios de verificación',
     'icon' => 'bi-list-check',
     'children' => [
-        ['label' => 'Catálogo de verificación', 'url' => ['/preguntas-verificacion/index'], 'icon' => 'bi-list-check'],
+        ['label' => 'Secciones del cuestionario', 'url' => ['/secciones-verificacion/index'], 'icon' => 'bi-layout-three-columns'],
+        ['label' => 'Preguntas y opciones', 'url' => ['/preguntas-verificacion/index'], 'icon' => 'bi-list-check'],
+        ['label' => 'Tipos de daños especiales', 'url' => ['/tipos-dano/index'], 'icon' => 'bi-tools'],
+        ['label' => 'Tipos de reporte', 'url' => ['/tipos-reporte/index'], 'icon' => 'bi-tags'],
     ],
 ],
     ];

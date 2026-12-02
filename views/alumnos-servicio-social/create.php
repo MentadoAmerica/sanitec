@@ -15,11 +15,8 @@ $this->params['breadcrumbs'][] = $this->title;
         <div>
             <span class="admin-eyebrow">Servicio Social</span>
             <h1 class="admin-page-title">Nuevo alumno</h1>
-            <p class="admin-page-subtitle">Vincula la cuenta del alumno y registra su matrícula.</p>
         </div>
     </header>
 
-    <div class="admin-card">
-        <?= $this->render('_form', ['model' => $model]) ?>
-    </div>
+    <?= $this->render('_form', ['model' => $model]) ?>
 </section>

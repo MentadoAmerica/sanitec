@@ -19,7 +19,6 @@ $estadosSiguientes = [
         <div>
             <span class="admin-eyebrow">SANITEC · ABASTECIMIENTO</span>
             <h1 class="admin-page-title">Solicitudes de insumos</h1>
-            <p class="admin-page-subtitle">Consulta necesidades reportadas y actualiza su seguimiento.</p>
         </div>
     </header>
 

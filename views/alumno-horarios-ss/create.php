@@ -15,7 +15,6 @@ $this->params['breadcrumbs'][] = $this->title;
         <div>
             <span class="admin-eyebrow">Servicio Social</span>
             <h1 class="admin-page-title">Nueva inscripción</h1>
-            <p class="admin-page-subtitle">Inscribe a un alumno en un turno de servicio social.</p>
         </div>
     </header>
 

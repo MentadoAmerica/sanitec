@@ -8,6 +8,7 @@ use app\models\ReportesSearch;
 use app\models\HistorialReportes;
 use app\models\Verificaciones;
 use app\models\User;
+use app\models\AccesoRol;
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
 use yii\web\ForbiddenHttpException;
@@ -73,6 +74,10 @@ class ReportesController extends Controller
         if ($esServicioSocial) {
             $dataProvider->query->andWhere(['id_usuario_reporta' => $identity->getId()]);
         }
+        $areaVisible = AccesoRol::areaReportesVisible();
+        if ($areaVisible !== null) {
+            $dataProvider->query->andWhere(['area_responsable' => $areaVisible]);
+        }
 
         $estado = $this->request->get('estado');
         if (in_array($estado, ['Pendiente', 'En atención', 'Atendido', 'Cerrado'], true)) {
@@ -87,6 +92,9 @@ class ReportesController extends Controller
         $queryConteos = Reportes::find();
         if ($esServicioSocial) {
             $queryConteos->andWhere(['id_usuario_reporta' => $identity->getId()]);
+        }
+        if ($areaVisible !== null) {
+            $queryConteos->andWhere(['area_responsable' => $areaVisible]);
         }
         $conteos = ['todos' => (int) (clone $queryConteos)->count()];
         foreach ([
@@ -283,7 +291,11 @@ class ReportesController extends Controller
         if ((int) $identity->id_rol === 2) {
             $query->andWhere(['id_usuario_reporta' => $identity->getId()]);
         }
-        if (($model = $query->one()) !== null) {
+        $areaVisible = AccesoRol::areaReportesVisible();
+        if ($areaVisible !== null) {
+            $query->andWhere(['area_responsable' => $areaVisible]);
+        }
+        if (($model = $query->one()) !== null && AccesoRol::puedeVerReporte($model)) {
             return $model;
         }
         throw new NotFoundHttpException('El reporte solicitado no existe.');

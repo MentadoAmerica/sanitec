@@ -51,6 +51,12 @@ use yii\bootstrap5\Html;
                 ['class' => 'form-select']
             ) ?>
         </div>
+        <div class="col-md-6">
+            <?= $form->field($model, 'area_responsable')->dropDownList(
+                \app\models\TiposReporte::AREAS,
+                ['class' => 'form-select']
+            )->hint('Define a qué área llegan los reportes nuevos de este tipo. Los reportes ya registrados conservan su área.') ?>
+        </div>
     </div>
 
     <div class="admin-form-actions">

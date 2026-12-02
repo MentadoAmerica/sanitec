@@ -18,7 +18,6 @@ $dias = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domin
         <div>
             <span class="admin-eyebrow">Administración</span>
             <h1 class="admin-page-title">Horarios y asignaciones</h1>
-            <p class="admin-page-subtitle">Administra los horarios del personal de intendencia y de Servicio Social.</p>
         </div>
     </header>
 

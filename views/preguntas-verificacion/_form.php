@@ -32,9 +32,6 @@ if (empty($filas)) {
         <div>
             <span class="admin-eyebrow">Catálogo</span>
             <h1 class="admin-page-title"><?= Html::encode($this->title) ?></h1>
-            <p class="admin-page-subtitle">
-                Configura el texto, la sección y qué opciones generan reportes automáticos.
-            </p>
         </div>
         <div class="admin-page-actions">
             <?= Html::a('Volver al listado', ['index'], ['class' => 'btn-cancel-admin']) ?>

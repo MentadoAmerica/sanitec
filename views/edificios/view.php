@@ -89,9 +89,6 @@ CSS);
             <div>
                 <span class="admin-eyebrow">Detalle</span>
                 <h1 class="admin-page-title"><?= Html::encode($this->title) ?></h1>
-                <p class="admin-page-subtitle mb-0">
-                    Información completa del edificio registrado
-                </p>
             </div>
             <div class="admin-page-actions d-flex gap-2 flex-wrap">
                 <?= Html::a(

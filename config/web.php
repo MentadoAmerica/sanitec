@@ -19,6 +19,10 @@ $config = [
     'timeZone' => 'America/Matamoros',
     'bootstrap' => ['log'],
     'container' => [
+        'definitions' => [
+            // paginación institucional para todos los GridView y ListView
+            \yii\widgets\LinkPager::class => \app\widgets\LinkPager::class,
+        ],
         'singletons' => [
             \yii\mail\MailerInterface::class => [
                 'class' => \yii\symfonymailer\Mailer::class,

@@ -30,7 +30,7 @@ class EvaluacionesSatisfaccion extends \yii\db\ActiveRecord
 
     public function rules()
     {
-        return [
+        $reglas = [
             [['id_sanitario', 'fecha_hora'], 'required'],
             [['id_sanitario', 'calificacion_general'], 'integer'],
             [['calificacion_general'], 'default', 'value' => null],
@@ -40,6 +40,11 @@ class EvaluacionesSatisfaccion extends \yii\db\ActiveRecord
             [['comentario'], 'string'],
             [['id_sanitario'], 'exist', 'skipOnError' => true, 'targetClass' => Sanitarios::class, 'targetAttribute' => ['id_sanitario' => 'id_sanitario']],
         ];
+        if (Esquema::tieneColumna('evaluaciones_satisfaccion', 'version_encuesta')) {
+            $reglas[] = [['version_encuesta'], 'integer'];
+        }
+
+        return $reglas;
     }
 
     public function attributeLabels()

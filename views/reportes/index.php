@@ -42,9 +42,6 @@ if ($estado !== null) $paramsBase['estado'] = $estado;
         <div>
             <span class="admin-eyebrow">Operación</span>
             <h1 class="admin-page-title">Reportes e incidencias</h1>
-            <p class="admin-page-subtitle">
-                <?= number_format($conteos['todos']) ?> reportes registrados
-            </p>
         </div>
         <?php if ($esAdmin): ?>
             <div class="admin-page-actions">
@@ -110,7 +107,7 @@ if ($estado !== null) $paramsBase['estado'] = $estado;
             'filterModel' => $searchModel,
             'tableOptions' => ['class' => 'table admin-table align-middle mb-0'],
             'headerRowOptions' => ['class' => 'admin-table-head'],
-            'summary' => 'Mostrando {begin} a {end} de {total} registros',
+            'summary' => 'Mostrando {begin} a {end} de {totalCount} registros',
             'emptyText' => 'No hay reportes registrados.',
             'columns' => [
                 [

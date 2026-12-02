@@ -44,9 +44,6 @@ foreach ($turnos as $t) {
         <div>
             <span class="admin-eyebrow">Servicio Social</span>
             <h1 class="admin-page-title">Inscripción a turnos</h1>
-            <p class="admin-page-subtitle">
-                <?= number_format($dataProvider->getTotalCount()) ?> inscripciones registradas
-            </p>
         </div>
         <div class="admin-page-actions">
             <?= Html::a(
@@ -68,7 +65,7 @@ foreach ($turnos as $t) {
             'filterModel' => $searchModel,
             'tableOptions' => ['class' => 'table admin-table align-middle mb-0'],
             'headerRowOptions' => ['class' => 'admin-table-head'],
-            'summary' => 'Mostrando {begin} a {end} de {total} registros',
+            'summary' => 'Mostrando {begin} a {end} de {totalCount} registros',
             'emptyText' => 'No hay inscripciones registradas.',
             'columns' => [
                 [

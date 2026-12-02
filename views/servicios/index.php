@@ -34,9 +34,6 @@ $opcionesSanitario = Sanitarios::find()
         <div>
             <span class="admin-eyebrow">Administración</span>
             <h1 class="admin-page-title">Servicios registrados</h1>
-            <p class="admin-page-subtitle">
-                <?= number_format($dataProvider->getTotalCount()) ?> servicios
-            </p>
         </div>
     </header>
 
@@ -64,7 +61,7 @@ $opcionesSanitario = Sanitarios::find()
             'filterModel' => $searchModel,
             'tableOptions' => ['class' => 'table admin-table align-middle mb-0'],
             'headerRowOptions' => ['class' => 'admin-table-head'],
-            'summary' => 'Mostrando {begin} a {end} de {total} registros',
+            'summary' => 'Mostrando {begin} a {end} de {totalCount} registros',
             'emptyText' => 'No hay servicios registrados.',
             'columns' => [
                 [

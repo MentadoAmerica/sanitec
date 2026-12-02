@@ -19,6 +19,7 @@ class ReportesSearch extends Reportes
         return [
             [['id_reporte', 'id_sanitario', 'id_tipo_reporte', 'id_verificacion', 'id_usuario_reporta'], 'integer'],
             [['fecha_hora_reporte', 'descripcion', 'evidencia_foto', 'prioridad', 'estado', 'fecha_cierre'], 'safe'],
+            [['area_responsable'], 'in', 'range' => array_keys(TiposReporte::AREAS)],
         ];
     }
 
@@ -66,6 +67,7 @@ class ReportesSearch extends Reportes
             'id_usuario_reporta' => $this->id_usuario_reporta,
             'fecha_hora_reporte' => $this->fecha_hora_reporte,
             'fecha_cierre' => $this->fecha_cierre,
+            'area_responsable' => $this->area_responsable,
         ]);
 
         $query->andFilterWhere(['like', 'descripcion', $this->descripcion])

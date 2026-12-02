@@ -2,6 +2,7 @@
 
 namespace app\controllers;
 
+use app\models\AccesoRol;
 use app\models\RespuestasVerificacion;
 use app\models\RespuestasVerificacionSearch;
 use yii\web\Controller;
@@ -21,6 +22,7 @@ class RespuestasVerificacionController extends Controller
         return array_merge(
             parent::behaviors(),
             [
+                'access' => AccesoRol::filtro([AccesoRol::ADMIN]),
                 'verbs' => [
                     'class' => VerbFilter::className(),
                     'actions' => [

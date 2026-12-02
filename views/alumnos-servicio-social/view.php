@@ -14,6 +14,53 @@ $this->params['breadcrumbs'][] = $this->title;
 
 $usuario = $model->usuario;
 $nombre = $usuario ? $usuario->getNombreCompleto() : 'Alumno sin cuenta';
+
+// Lectura única: el PIN nuevo se consume aquí y no vuelve a mostrarse.
+$pinNuevo = Yii::$app->session->getFlash('pinNuevo', null, true);
+$tienePin = $model->pin !== null && $model->pin !== '';
+
+$formPin = Html::beginForm(
+    ['generar-pin', 'id_alumno' => $model->id_alumno],
+    'post',
+    ['class' => 'd-inline']
+)
+    . Html::submitButton($tienePin ? 'Generar nuevo PIN' : 'Generar PIN', [
+        'class' => 'btn-secondary-admin',
+        'data' => $tienePin ? [
+            'confirm' => 'El PIN actual dejará de funcionar de inmediato y se mostrará el nuevo una sola vez.',
+            'confirm-title' => 'Generar nuevo PIN',
+            'confirm-ok' => 'Generar PIN',
+            'confirm-icon' => 'bi-key',
+            'confirm-tone' => 'warning',
+        ] : [],
+    ])
+    . Html::endForm();
+
+$valorPin = $tienePin
+    ? '<code class="admin-code-chip">••••••</code> ' . $formPin
+    : '<span class="admin-muted-count">sin PIN</span> ' . $formPin;
+
+if ($pinNuevo !== null) {
+    $this->registerJs(<<<'JS'
+document.querySelectorAll('[data-copiar-pin]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+        var pin = btn.getAttribute('data-copiar-pin');
+        var listo = function () { btn.textContent = 'Copiado'; };
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(pin).then(listo);
+            return;
+        }
+        var campo = document.createElement('textarea');
+        campo.value = pin;
+        document.body.appendChild(campo);
+        campo.select();
+        try { document.execCommand('copy'); listo(); } catch (e) {}
+        document.body.removeChild(campo);
+    });
+});
+JS
+    );
+}
 ?>
 
 <section class="admin-page">
@@ -36,6 +83,14 @@ $nombre = $usuario ? $usuario->getNombreCompleto() : 'Alumno sin cuenta';
         <div class="col-12 col-lg-7">
             <div class="admin-card">
                 <h3 class="admin-form-section-title mb-3">Datos del alumno</h3>
+                <?php if ($pinNuevo !== null): ?>
+                    <div class="alert alert-success" role="alert">
+                        <strong>PIN nuevo:</strong>
+                        <code class="admin-code-chip"><?= Html::encode($pinNuevo) ?></code>
+                        <button type="button" class="btn-secondary-admin ms-2" data-copiar-pin="<?= Html::encode($pinNuevo) ?>">Copiar PIN</button>
+                        <div class="small mt-1">Anótalo y entrégalo al alumno; no volverá a mostrarse.</div>
+                    </div>
+                <?php endif; ?>
                 <?= DetailView::widget([
                     'model' => $model,
                     'options' => ['class' => 'table admin-table admin-detail-table mb-0'],
@@ -64,9 +119,7 @@ $nombre = $usuario ? $usuario->getNombreCompleto() : 'Alumno sin cuenta';
                             'attribute' => 'pin',
                             'label' => 'PIN personal',
                             'format' => 'raw',
-                            'value' => $model->pin
-                                ? '<code class="admin-code-chip">' . Html::encode($model->pin) . '</code>'
-                                : '<span class="admin-muted-count">sin pin</span>',
+                            'value' => $valorPin,
                         ],
                         [
                             'attribute' => 'estado',
@@ -107,7 +160,7 @@ $nombre = $usuario ? $usuario->getNombreCompleto() : 'Alumno sin cuenta';
                 <?php if (empty($turnos)): ?>
                     <p class="admin-muted-count mb-0">
                         Este alumno aún no está inscrito en ningún turno.
-                        <?= Html::a('Inscribir ahora', ['/alumno-horarios-ss/create', 'id_alumno' => $model->id_alumno], ['class' => 'fw-semibold']) ?>
+                        <?= Html::a('Inscribir ahora', ['/alumno-horarios-ss/create', 'id_alumno' => $model->id_alumno, 'volver' => 'alumno'], ['class' => 'fw-semibold']) ?>
                     </p>
                 <?php else: ?>
                     <ul class="admin-schedule-list">

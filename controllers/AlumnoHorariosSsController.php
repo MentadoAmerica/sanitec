@@ -65,9 +65,21 @@ class AlumnoHorariosSsController extends Controller
         $model->estado = 1;
         $model->fecha_inicio = date('Y-m-d');
 
+        // precarga desde el detalle del alumno o desde un horario
+        if ($this->request->isGet) {
+            $idAlumno = (int) $this->request->get('id_alumno');
+            if ($idAlumno > 0 && AlumnosServicioSocial::find()->where(['id_alumno' => $idAlumno, 'estado' => 1])->exists()) {
+                $model->id_alumno = $idAlumno;
+            }
+            $idHorario = (int) $this->request->get('id_horario_ss');
+            if ($idHorario > 0 && HorariosServicioSocial::find()->where(['id_horario_ss' => $idHorario, 'estado' => 1])->exists()) {
+                $model->id_horario_ss = $idHorario;
+            }
+        }
+
         if ($this->request->isPost && $model->load($this->request->post()) && $model->save()) {
             Yii::$app->session->setFlash('success', 'Inscripción registrada correctamente.');
-            return $this->redirect(['index']);
+            return $this->redirect($this->destino($model));
         }
 
         return $this->render('create', ['model' => $model]);
@@ -79,7 +91,7 @@ class AlumnoHorariosSsController extends Controller
 
         if ($this->request->isPost && $model->load($this->request->post()) && $model->save()) {
             Yii::$app->session->setFlash('success', 'Inscripción actualizada correctamente.');
-            return $this->redirect(['index']);
+            return $this->redirect($this->destino($model));
         }
 
         return $this->render('update', ['model' => $model]);
@@ -88,6 +100,7 @@ class AlumnoHorariosSsController extends Controller
     public function actionDelete($id_alumno_horario)
     {
         $model = $this->findModel($id_alumno_horario);
+        $destino = $this->destino($model);
 
         try {
             $model->delete();
@@ -99,7 +112,22 @@ class AlumnoHorariosSsController extends Controller
             );
         }
 
-        return $this->redirect(['index']);
+        return $this->redirect($destino);
+    }
+
+    /**
+     * Destino tras guardar o eliminar según el origen (parámetro `volver`, solo valores conocidos).
+     */
+    private function destino(AlumnoHorariosSs $model): array
+    {
+        switch ($this->request->get('volver')) {
+            case 'horario':
+                return ['/horarios-servicio-social/asignaciones', 'id_horario_ss' => $model->id_horario_ss];
+            case 'alumno':
+                return ['/alumnos-servicio-social/view', 'id_alumno' => $model->id_alumno];
+            default:
+                return ['index'];
+        }
     }
 
     protected function findModel($id_alumno_horario)

@@ -24,13 +24,22 @@ class RespuestasSatisfaccion extends \yii\db\ActiveRecord
 
     public function rules()
     {
-        return [
+        $reglas = [
             [['id_evaluacion', 'id_pregunta'], 'required'],
             [['id_evaluacion', 'id_pregunta'], 'integer'],
             [['respuesta'], 'string', 'max' => 255],
             [['id_evaluacion'], 'exist', 'skipOnError' => true, 'targetClass' => EvaluacionesSatisfaccion::class, 'targetAttribute' => ['id_evaluacion' => 'id_evaluacion']],
             [['id_pregunta'], 'exist', 'skipOnError' => true, 'targetClass' => PreguntasSatisfaccion::class, 'targetAttribute' => ['id_pregunta' => 'id_pregunta']],
         ];
+        // columnas de la encuesta v2: solo si la migración ya fue aplicada
+        if (Esquema::tieneColumna('respuestas_satisfaccion', 'id_opcion')) {
+            $reglas[] = [['id_opcion', 'valor_numerico'], 'integer'];
+            $reglas[] = [['texto_libre'], 'string', 'max' => 255];
+            $reglas[] = [['aplica'], 'in', 'range' => [0, 1]];
+            $reglas[] = [['aplica'], 'default', 'value' => 1];
+        }
+
+        return $reglas;
     }
 
     public function attributeLabels()

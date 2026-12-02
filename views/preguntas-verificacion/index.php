@@ -29,9 +29,6 @@ foreach ($preguntas as $p) {
         <div>
             <span class="admin-eyebrow">Catálogo</span>
             <h1 class="admin-page-title">Preguntas de verificación</h1>
-            <p class="admin-page-subtitle">
-                <?= number_format(count($preguntas)) ?> preguntas en el formulario de inspección
-            </p>
         </div>
         <div class="admin-page-actions">
             <?= Html::a(

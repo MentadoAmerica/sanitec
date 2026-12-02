@@ -24,9 +24,6 @@ $opciones = [
         <div>
             <span class="admin-eyebrow">Ronda en curso</span>
             <h1 class="admin-page-title">Verificar condiciones del sanitario</h1>
-            <p class="admin-page-subtitle">
-                Selecciona un resultado para cada punto. Si detectas un problema, podrás generar un reporte al finalizar.
-            </p>
         </div>
     </header>
 

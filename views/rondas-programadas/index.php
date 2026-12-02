@@ -17,7 +17,7 @@ $this->params['breadcrumbs'][] = $this->title;
             <span class="admin-eyebrow"><?= $esAdmin ? 'Servicio Social' : 'Mis rondas' ?></span>
             <h1 class="admin-page-title">Rondas del día</h1>
             <p class="admin-page-subtitle">
-                <?= Html::encode(Yii::$app->formatter->asDate($fecha, 'php:l d \d\e F \d\e Y')) ?>
+                <?= Html::encode(\app\models\FechaEs::larga((string) $fecha)) ?>
             </p>
         </div>
         <?php if ($esAdmin): ?>
@@ -68,16 +68,32 @@ $this->params['breadcrumbs'][] = $this->title;
 </div>
                             </div>
                             <div class="ronda-item-actions">
-                                <?php if ($revisado): ?>
+                                <?php $especialPendiente = $revisado && ($s['estado_especial'] ?? null) === 'pendiente'; ?>
+                                <?php if ($especialPendiente): ?>
+                                    <?php if (!$esAdmin): ?>
+                                        <?= Html::a(
+                                            'Continuar revisión especial <i class="bi bi-arrow-right ms-1"></i>',
+                                            ['/verificaciones/especial', 'id_verificacion' => $s['id_verificacion']],
+                                            ['class' => 'btn-primary-admin', 'encode' => false]
+                                        ) ?>
+                                    <?php else: ?>
+                                        <span class="admin-badge admin-badge-warning">
+                                            <i class="bi bi-hourglass-split"></i> Revisión especial pendiente
+                                        </span>
+                                    <?php endif; ?>
+                                <?php elseif ($revisado): ?>
                                     <span class="admin-badge admin-badge-active">
                                         <i class="bi bi-check2"></i> Revisado
                                     </span>
-                                <?php else: ?>
+                                    <?= Html::a('Ver', ['/verificaciones/view', 'id_verificacion' => $s['id_verificacion']], ['class' => 'btn-action-view']) ?>
+                                <?php elseif (!$esAdmin): ?>
                                     <?= Html::a(
                                         'Revisar <i class="bi bi-arrow-right ms-1"></i>',
                                         ['/verificaciones/create', 'id_ronda' => $s['id_ronda']],
                                         ['class' => 'btn-primary-admin', 'encode' => false]
                                     ) ?>
+                                <?php else: ?>
+                                    <span class="admin-badge admin-badge-muted">Pendiente</span>
                                 <?php endif; ?>
 
                                 <?php if ($esAdmin): ?>

@@ -1,0 +1,36 @@
+<?php
+
+use yii\bootstrap5\ActiveForm;
+use yii\helpers\Html;
+
+/** @var yii\web\View $this */
+/** @var app\models\CategoriasDano $model */
+
+$this->title = $model->isNewRecord ? 'Nueva categoría de daños' : 'Editar categoría de daños';
+$this->params['breadcrumbs'][] = ['label' => 'Tipos de daños especiales', 'url' => ['index']];
+$this->params['breadcrumbs'][] = $this->title;
+?>
+
+<section class="admin-page">
+    <header class="admin-page-header">
+        <div>
+            <span class="admin-eyebrow">Cuestionario especial</span>
+            <h1 class="admin-page-title"><?= Html::encode($this->title) ?></h1>
+        </div>
+    </header>
+
+    <div class="admin-card admin-form">
+        <?php $form = ActiveForm::begin(['id' => 'categoria-dano-form']); ?>
+        <div class="row g-3">
+            <div class="col-md-6"><?= $form->field($model, 'nombre')->textInput(['maxlength' => 100]) ?></div>
+            <div class="col-md-3"><?= $form->field($model, 'orden')->input('number', ['min' => 0, 'max' => 9999]) ?></div>
+            <div class="col-md-3"><?= $form->field($model, 'estado')->dropDownList([1 => 'Activa', 0 => 'Inactiva'], ['class' => 'form-select']) ?></div>
+            <div class="col-12"><?= $form->field($model, 'descripcion')->textarea(['rows' => 2, 'maxlength' => 1000]) ?></div>
+        </div>
+        <div class="admin-form-actions">
+            <?= Html::a('Cancelar', ['index'], ['class' => 'btn-cancel-admin']) ?>
+            <?= Html::submitButton('Guardar', ['class' => 'btn-primary-admin']) ?>
+        </div>
+        <?php ActiveForm::end(); ?>
+    </div>
+</section>

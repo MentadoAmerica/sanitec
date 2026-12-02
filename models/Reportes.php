@@ -39,26 +39,96 @@ class Reportes extends \yii\db\ActiveRecord
         return 'reportes';
     }
 
+    public const ESTADOS = ['Pendiente', 'En atención', 'Atendido', 'Cerrado'];
+    public const ESTADOS_ACTIVOS = ['Pendiente', 'En atención', 'Atendido'];
+    public const PRIORIDADES = ['urgente' => 'Urgente', 'alta' => 'Alta', 'normal' => 'Normal', 'baja' => 'Baja'];
+    public const ORIGENES = [
+        'manual' => 'Registro manual',
+        'cuestionario_general' => 'Cuestionario general',
+        'cuestionario_especial' => 'Cuestionario de daños especiales',
+    ];
+
     /**
      * {@inheritdoc}
      */
     public function rules()
     {
-        return [
-            [['id_verificacion', 'descripcion', 'evidencia_foto', 'prioridad', 'fecha_cierre'], 'default', 'value' => null],
-            [['estado'], 'default', 'value' => 'Pendiente'],
+        $reglas = [
+            [['id_verificacion', 'descripcion', 'evidencia_foto', 'prioridad', '!fecha_cierre'], 'default', 'value' => null],
+            [['!estado'], 'default', 'value' => 'Pendiente'],
+            [['area_responsable'], 'default', 'value' => 'intendencia'],
             [['id_sanitario', 'id_tipo_reporte', 'id_usuario_reporta', 'fecha_hora_reporte'], 'required'],
             [['id_sanitario', 'id_tipo_reporte', 'id_verificacion', 'id_usuario_reporta'], 'integer'],
-            [['fecha_hora_reporte', 'fecha_cierre'], 'safe'],
-            [['descripcion'], 'string'],
+            [['fecha_hora_reporte'], 'safe'],
+            [['!fecha_cierre'], 'safe'],
+            [['descripcion'], 'string', 'max' => 5000],
             [['evidencia_foto'], 'string', 'max' => 500],
-            [['prioridad'], 'string', 'max' => 20],
-            [['estado'], 'string', 'max' => 30],
+            [['prioridad'], 'in', 'range' => array_keys(self::PRIORIDADES), 'message' => 'Selecciona una prioridad válida.'],
+            // el estado solo cambia mediante las acciones de seguimiento, nunca por carga masiva del formulario
+            [['!estado'], 'in', 'range' => self::ESTADOS, 'message' => 'Estado no válido.'],
+            [['area_responsable'], 'in', 'range' => array_keys(TiposReporte::AREAS), 'message' => 'Selecciona un área válida.'],
             [['id_sanitario'], 'exist', 'skipOnError' => true, 'targetClass' => Sanitarios::class, 'targetAttribute' => ['id_sanitario' => 'id_sanitario']],
             [['id_tipo_reporte'], 'exist', 'skipOnError' => true, 'targetClass' => TiposReporte::class, 'targetAttribute' => ['id_tipo_reporte' => 'id_tipo_reporte']],
             [['id_usuario_reporta'], 'exist', 'skipOnError' => true, 'targetClass' => Usuarios::class, 'targetAttribute' => ['id_usuario_reporta' => 'id_usuario']],
             [['id_verificacion'], 'exist', 'skipOnError' => true, 'targetClass' => Verificaciones::class, 'targetAttribute' => ['id_verificacion' => 'id_verificacion']],
         ];
+        if ($this->hasAttribute('origen')) {
+            $reglas[] = [['!origen'], 'default', 'value' => 'manual'];
+            $reglas[] = [['!origen'], 'in', 'range' => array_keys(self::ORIGENES)];
+        }
+        $reglas[] = [['!estado'], 'validarCierre'];
+
+        return $reglas;
+    }
+
+    /** No permite cerrar un reporte con artículos afectados pendientes de atención. */
+    public function validarCierre($attribute): void
+    {
+        if ($this->estado === 'Cerrado' && !$this->isNewRecord && $this->isAttributeChanged('estado')) {
+            $pendientes = $this->contarArticulosPendientes();
+            if ($pendientes > 0) {
+                $this->addError($attribute, "No se puede cerrar: hay {$pendientes} artículo(s) afectado(s) pendientes de atención.");
+            }
+        }
+    }
+
+    /** @var string|null área anterior cuando cambia por un cambio de tipo (para el historial) */
+    private ?string $areaAnteriorPorTipo = null;
+
+    public function beforeSave($insert)
+    {
+        if (!parent::beforeSave($insert)) {
+            return false;
+        }
+        // si cambia el tipo y el área no se modificó explícitamente, toma el área del nuevo tipo (queda en historial)
+        if (!$insert && $this->isAttributeChanged('id_tipo_reporte') && !$this->isAttributeChanged('area_responsable')) {
+            $tipo = TiposReporte::findOne((int) $this->id_tipo_reporte);
+            if ($tipo !== null && $tipo->area_responsable && $tipo->area_responsable !== $this->area_responsable) {
+                $this->areaAnteriorPorTipo = (string) $this->area_responsable;
+                $this->area_responsable = $tipo->area_responsable;
+            }
+        }
+
+        return true;
+    }
+
+    public function afterSave($insert, $changedAttributes)
+    {
+        parent::afterSave($insert, $changedAttributes);
+        if ($insert || !array_key_exists('area_responsable', $changedAttributes)) {
+            return;
+        }
+        $anterior = (string) $changedAttributes['area_responsable'];
+        $motivo = $this->areaAnteriorPorTipo !== null ? 'por cambio de tipo de reporte' : 'manualmente';
+        ServicioReportes::registrarHistorial(
+            (int) $this->id_reporte,
+            $this->estado,
+            $this->estado,
+            'Área responsable cambiada ' . $motivo . ': '
+                . (TiposReporte::AREAS[$anterior] ?? $anterior) . ' → '
+                . (TiposReporte::AREAS[$this->area_responsable] ?? $this->area_responsable)
+        );
+        $this->areaAnteriorPorTipo = null;
     }
 
     /**
@@ -170,6 +240,16 @@ public function getSiguientesEstados()
     if ($e === 'cerrado') {
         return [];
     }
+    // reportes de Recursos Materiales: flujo estricto Pendiente → En atención → Atendido → Cerrado
+    if (($this->area_responsable ?? 'intendencia') === 'recursos_materiales') {
+        $flujo = [
+            'pendiente' => ['En atención'],
+            'en atención' => ['Atendido'],
+            'en atencion' => ['Atendido'],
+            'atendido' => ['Cerrado'],
+        ];
+        return $flujo[$e] ?? [];
+    }
     if ($e === 'pendiente' || $e === '') {
         return ['En atención', 'Atendido', 'Cerrado'];
     }
@@ -181,6 +261,34 @@ public function getSiguientesEstados()
     }
     return [];
 }
+
+    public function getReportesDanos()
+    {
+        return $this->hasMany(ReportesDanos::class, ['id_reporte' => 'id_reporte']);
+    }
+
+    public function getObservacionesReporte()
+    {
+        return $this->hasMany(ObservacionesReporte::class, ['id_reporte' => 'id_reporte']);
+    }
+
+    /** Cantidad de artículos afectados con atención pendiente. */
+    public function contarArticulosPendientes(): int
+    {
+        if (!Esquema::tieneColumna('reportes_danos', 'estado_atencion')) {
+            return 0;
+        }
+
+        return (int) ReportesDanos::find()
+            ->where(['id_reporte' => $this->id_reporte])
+            ->andWhere(['<>', 'estado_atencion', 'atendido'])
+            ->count();
+    }
+
+    public function esEspecial(): bool
+    {
+        return ($this->area_responsable ?? 'intendencia') === 'recursos_materiales';
+    }
 
 public function getTiempoTranscurrido()
 {

@@ -15,7 +15,6 @@ $this->params['breadcrumbs'][] = $this->title;
         <div>
             <span class="admin-eyebrow">Catálogo</span>
             <h1 class="admin-page-title">Nuevo tipo de reporte</h1>
-            <p class="admin-page-subtitle">Define una nueva categoría de incidencia.</p>
         </div>
     </header>
 

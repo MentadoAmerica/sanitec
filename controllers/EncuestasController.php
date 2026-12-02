@@ -3,7 +3,11 @@
 namespace app\controllers;
 
 use Yii;
+use app\models\AbusoEncuesta;
 use app\models\Edificios;
+use app\models\EncuestaNucleo;
+use app\models\EncuestaPublica;
+use app\models\Esquema;
 use app\models\EvaluacionesSatisfaccion;
 use app\models\PreguntasSatisfaccion;
 use app\models\RespuestasSatisfaccion;
@@ -51,8 +55,13 @@ class EncuestasController extends Controller
         ];
     }
 
-    public function actionIndex(): string
+    public function actionIndex()
     {
+        // los resultados se consultan en el módulo de administración de satisfacción
+        if (Esquema::encuestaV2()) {
+            return $this->redirect(['/evaluaciones-satisfaccion/index']);
+        }
+
         $query = EvaluacionesSatisfaccion::find()
             ->select(['evaluaciones_satisfaccion.*', 's.nombre AS sanitario_nombre', 'e.nombre AS edificio_nombre'])
             ->leftJoin('{{%sanitarios}} s', 's.id_sanitario = evaluaciones_satisfaccion.id_sanitario')
@@ -80,8 +89,22 @@ class EncuestasController extends Controller
             throw new NotFoundHttpException('El código QR no es válido o no está activo.');
         }
 
-        $preguntas = PreguntasSatisfaccion::find()->where(['estado' => 1])->orderBy(['id_pregunta' => SORT_ASC])->all();
         $edificio = $sanitario->edificio;
+
+        if (Esquema::encuestaV2()) {
+            $this->layout = 'main-publico';
+            $preguntas = EncuestaPublica::preguntasVigentes();
+
+            return $this->render('encuesta-publica', [
+                'sanitario' => $sanitario,
+                'edificio' => $edificio,
+                'preguntas' => $preguntas,
+                'token' => $token,
+                'tokenFormulario' => AbusoEncuesta::emitirToken(),
+            ]);
+        }
+
+        $preguntas = PreguntasSatisfaccion::find()->where(['estado' => 1])->orderBy(['id_pregunta' => SORT_ASC])->all();
 
         return $this->render('encuesta', [
             'sanitario' => $sanitario,
@@ -103,6 +126,10 @@ class EncuestasController extends Controller
 
         if ($sanitario === null) {
             return $this->asJson(['success' => false, 'message' => 'Código QR inválido o inactivo.']);
+        }
+
+        if (Esquema::encuestaV2()) {
+            return $this->guardarPublica($sanitario);
         }
 
         if (Yii::$app->request->isPost === false) {
@@ -211,6 +238,58 @@ class EncuestasController extends Controller
             Yii::error($e->getMessage(), __METHOD__);
             return $this->asJson(['success' => false, 'message' => 'Ocurrió un error al guardar la encuesta.']);
         }
+    }
+
+    /**
+     * Guarda la encuesta pública v2. Valida en el servidor las mismas reglas que el navegador
+     * (obligatorias, opciones válidas, excluyentes, texto de "otro" y condiciones de visibilidad).
+     */
+    private function guardarPublica(Sanitarios $sanitario): Response
+    {
+        $request = Yii::$app->request;
+        $ip = (string) $request->userIP;
+
+        $rechazo = AbusoEncuesta::validarEnvio(
+            (string) $request->post('t', ''),
+            (string) $request->post('sitio_web', ''),
+            (int) $sanitario->id_sanitario,
+            $ip
+        );
+        if ($rechazo !== null) {
+            Yii::$app->response->statusCode = 429;
+
+            return $this->asJson(['success' => false, 'message' => $rechazo]);
+        }
+
+        $preguntas = EncuestaPublica::preguntasVigentes();
+        $esquema = EncuestaPublica::esquema($preguntas);
+        if ($esquema === []) {
+            return $this->asJson(['success' => false, 'message' => 'La encuesta no está disponible por el momento.']);
+        }
+
+        $resultado = EncuestaNucleo::validar($esquema, ['p' => $request->post('p', []), 'otro' => $request->post('otro', [])]);
+        if ($resultado['errores'] !== []) {
+            Yii::$app->response->statusCode = 422;
+
+            return $this->asJson([
+                'success' => false,
+                'message' => 'Revisa las preguntas marcadas.',
+                'errores' => $resultado['errores'],
+            ]);
+        }
+
+        try {
+            EncuestaPublica::guardar($sanitario, $esquema, $resultado['respuestas']);
+        } catch (\Throwable $e) {
+            Yii::error($e->getMessage(), __METHOD__);
+
+            return $this->asJson(['success' => false, 'message' => 'Ocurrió un error al guardar la encuesta. Inténtalo de nuevo.']);
+        }
+
+        AbusoEncuesta::consumir((string) $request->post('t', ''));
+        AbusoEncuesta::registrar((int) $sanitario->id_sanitario, $ip);
+
+        return $this->asJson(['success' => true, 'message' => 'Encuesta enviada correctamente.']);
     }
 
     private function promedioCalificaciones(array $calificaciones): int

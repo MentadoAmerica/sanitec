@@ -26,9 +26,6 @@ $roles = Roles::find()
         <div>
             <span class="admin-eyebrow">Administración</span>
             <h1 class="admin-page-title">Usuarios</h1>
-            <p class="admin-page-subtitle">
-                <?= number_format($dataProvider->getTotalCount()) ?> usuarios registrados
-            </p>
         </div>
         <div class="admin-page-actions">
             <?= Html::a(
@@ -50,7 +47,7 @@ $roles = Roles::find()
             'filterModel' => $searchModel,
             'tableOptions' => ['class' => 'table admin-table align-middle mb-0'],
             'headerRowOptions' => ['class' => 'admin-table-head'],
-            'summary' => 'Mostrando {begin} a {end} de {total} registros',
+            'summary' => 'Mostrando {begin} a {end} de {totalCount} registros',
             'emptyText' => 'No hay usuarios registrados.',
             'columns' => [
                 [

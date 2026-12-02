@@ -33,6 +33,7 @@ class AlumnosServicioSocialController extends Controller
                 'class' => VerbFilter::class,
                 'actions' => [
                     'delete' => ['POST'],
+                    'generar-pin' => ['POST'],
                 ],
             ],
         ];
@@ -94,9 +95,11 @@ class AlumnosServicioSocialController extends Controller
             }
         }
 
-        if ($this->request->isPost && $model->load($this->request->post()) && $model->save()) {
-            Yii::$app->session->setFlash('success', 'Alumno de servicio social registrado correctamente.');
-            return $this->redirect(['index']);
+        if ($this->request->isPost && $model->load($this->request->post())) {
+            if ($this->guardarAlumno($model)) {
+                Yii::$app->session->setFlash('success', 'Alumno de servicio social registrado correctamente.' . $this->avisoPin($model));
+                return $this->redirect(['index']);
+            }
         }
 
         return $this->render('create', ['model' => $model]);
@@ -106,12 +109,70 @@ class AlumnosServicioSocialController extends Controller
     {
         $model = $this->findModel($id_alumno);
 
-        if ($this->request->isPost && $model->load($this->request->post()) && $model->save()) {
-            Yii::$app->session->setFlash('success', 'Alumno de servicio social actualizado correctamente.');
-            return $this->redirect(['index']);
+        if ($this->request->isPost && $model->load($this->request->post())) {
+            if ($this->guardarAlumno($model)) {
+                Yii::$app->session->setFlash('success', 'Alumno de servicio social actualizado correctamente.' . $this->avisoPin($model));
+                return $this->redirect(['index']);
+            }
         }
 
         return $this->render('update', ['model' => $model]);
+    }
+
+    /**
+     * Genera o reemplaza el PIN del alumno con las reglas habituales del modelo (6 dígitos únicos).
+     * El PIN nuevo se muestra una sola vez en el detalle mediante un flash de lectura única.
+     */
+    public function actionGenerarPin($id_alumno)
+    {
+        $model = $this->findModel($id_alumno);
+        $model->pin = '';
+        $model->regenerarPin = true;
+
+        if ($this->guardarAlumno($model, ['pin']) && $model->pinGenerado !== null) {
+            Yii::$app->session->setFlash('pinNuevo', $model->pinGenerado);
+        } else {
+            Yii::$app->session->setFlash('error', 'No se pudo generar el PIN. Inténtalo de nuevo.');
+        }
+
+        return $this->redirect(['view', 'id_alumno' => $model->id_alumno]);
+    }
+
+    /**
+     * Guarda el alumno y confirma que quedó con PIN en la base; si el guardado o el PIN fallan, no se informa éxito.
+     */
+    private function guardarAlumno(AlumnosServicioSocial $model, ?array $atributos = null): bool
+    {
+        $transaccion = Yii::$app->db->beginTransaction();
+        try {
+            if (!$model->save(true, $atributos)) {
+                $transaccion->rollBack();
+
+                return false;
+            }
+            if (!$model->tienePinGuardado()) {
+                throw new \RuntimeException('El alumno quedó sin PIN tras guardar.');
+            }
+            $transaccion->commit();
+
+            return true;
+        } catch (\Throwable $e) {
+            $transaccion->rollBack();
+            Yii::error('Error al guardar el alumno de servicio social: ' . $e->getMessage(), __METHOD__);
+            $model->addError('pin', 'No se pudo guardar el alumno o su PIN. Revisa los datos e inténtalo de nuevo.');
+
+            return false;
+        }
+    }
+
+    /** El PIN generado se comunica una sola vez, solo al administrador que realizó la operación. */
+    private function avisoPin(AlumnosServicioSocial $model): string
+    {
+        if ($model->pinGenerado === null) {
+            return '';
+        }
+
+        return ' PIN generado: ' . $model->pinGenerado . '. Anótalo y entrégalo al alumno; no volverá a mostrarse.';
     }
 
     public function actionDelete($id_alumno)

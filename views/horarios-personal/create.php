@@ -15,7 +15,6 @@ $this->params['breadcrumbs'][] = $this->title;
         <div>
             <span class="admin-eyebrow">Administración</span>
             <h1 class="admin-page-title">Nuevo horario de intendencia</h1>
-            <p class="admin-page-subtitle">Define el horario laboral del trabajador para un día de la semana.</p>
         </div>
     </header>
 

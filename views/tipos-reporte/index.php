@@ -19,9 +19,6 @@ $this->params['breadcrumbs'][] = $this->title;
         <div>
             <span class="admin-eyebrow">Catálogo</span>
             <h1 class="admin-page-title">Tipos de reporte</h1>
-            <p class="admin-page-subtitle">
-                <?= number_format($dataProvider->getTotalCount()) ?> categorías registradas
-            </p>
         </div>
         <div class="admin-page-actions">
             <?= Html::a(
@@ -38,7 +35,7 @@ $this->params['breadcrumbs'][] = $this->title;
             'filterModel' => $searchModel,
             'tableOptions' => ['class' => 'table admin-table align-middle mb-0'],
             'headerRowOptions' => ['class' => 'admin-table-head'],
-            'summary' => 'Mostrando {begin} a {end} de {total} registros',
+            'summary' => 'Mostrando {begin} a {end} de {totalCount} registros',
             'emptyText' => 'No hay tipos de reporte registrados.',
             'columns' => [
                 [
@@ -84,6 +81,13 @@ $this->params['breadcrumbs'][] = $this->title;
                         'urgente' => 'Urgente',
                     ],
                     'enableSorting' => false,
+                ],
+                [
+                    'label' => 'Área',
+                    'format' => 'raw',
+                    'value' => static fn ($m) => $m->area_responsable === 'recursos_materiales'
+                        ? '<span class="admin-badge admin-badge-info">Recursos Materiales</span>'
+                        : '<span class="admin-badge admin-badge-active">Intendencia</span>',
                 ],
                 [
                     'attribute' => 'estado',

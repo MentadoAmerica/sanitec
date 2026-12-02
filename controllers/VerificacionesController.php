@@ -3,19 +3,30 @@
 namespace app\controllers;
 
 use Yii;
-use app\models\Verificaciones;
-use app\models\RondasProgramadas;
-use app\models\PreguntasVerificacion;
-use app\models\RespuestasVerificacion;
-use app\models\Reportes;
-use app\models\TiposReporte;
-use app\models\HistorialReportes;
+use app\models\AccesoRol;
 use app\models\AlumnosServicioSocial;
-use app\models\TiposDano;
+use app\models\CategoriasDano;
+use app\models\EstadoEspecial;
+use app\models\Esquema;
+use app\models\EvidenciasFotograficas;
+use app\models\ObservacionesReporte;
+use app\models\PreguntasVerificacion;
+use app\models\ProcesoDanosEspeciales;
+use app\models\ProcesoVerificacion;
+use app\models\Reportes;
 use app\models\ReportesDanos;
-use yii\web\Controller;
-use yii\web\NotFoundHttpException;
+use app\models\RespuestasVerificacion;
+use app\models\RondasProgramadas;
+use app\models\ServicioEvidencias;
+use app\models\ServicioReportes;
+use app\models\TiposDano;
+use app\models\VerificacionDuplicadaException;
+use app\models\Verificaciones;
 use yii\filters\AccessControl;
+use yii\filters\VerbFilter;
+use yii\web\Controller;
+use yii\web\ForbiddenHttpException;
+use yii\web\NotFoundHttpException;
 
 class VerificacionesController extends Controller
 {
@@ -28,11 +39,23 @@ class VerificacionesController extends Controller
                     [
                         'allow' => true,
                         'roles' => ['@'],
-                        'matchCallback' => function () {
-                            $rol = (int) Yii::$app->user->identity->id_rol;
-                            return in_array($rol, [1, 2], true);
-                        },
+                        'actions' => ['index', 'view'],
+                        'matchCallback' => static fn () => AccesoRol::tieneRol([AccesoRol::ADMIN, AccesoRol::SERVICIO_SOCIAL]),
                     ],
+                    [
+                        // solo el alumno de servicio social registra verificaciones con su propio PIN
+                        'allow' => true,
+                        'roles' => ['@'],
+                        'actions' => ['create', 'store', 'especial', 'guardar-especial'],
+                        'matchCallback' => static fn () => AccesoRol::tieneRol([AccesoRol::SERVICIO_SOCIAL]),
+                    ],
+                ],
+            ],
+            'verbs' => [
+                'class' => VerbFilter::class,
+                'actions' => [
+                    'store' => ['POST'],
+                    'guardar-especial' => ['POST'],
                 ],
             ],
         ];
@@ -40,15 +63,23 @@ class VerificacionesController extends Controller
 
     public function actionIndex()
     {
-        $idUsuario = Yii::$app->user->id;
+        if (AccesoRol::esAdmin()) {
+            return $this->render('index', [
+                'alumno' => null,
+                'esAdmin' => true,
+                'verificaciones' => Verificaciones::find()
+                    ->orderBy(['fecha_hora_inicio' => SORT_DESC])
+                    ->limit(100)
+                    ->all(),
+            ]);
+        }
 
-        $alumno = AlumnosServicioSocial::find()
-            ->where(['id_usuario' => $idUsuario, 'estado' => 1])
-            ->one();
+        $alumno = AccesoRol::alumnoActual();
 
         if (!$alumno) {
             return $this->render('index', [
                 'alumno' => null,
+                'esAdmin' => false,
                 'verificaciones' => [],
             ]);
         }
@@ -61,322 +92,262 @@ class VerificacionesController extends Controller
 
         return $this->render('index', [
             'alumno' => $alumno,
+            'esAdmin' => false,
             'verificaciones' => $verificaciones,
         ]);
     }
 
-    public function actionCreate($id_ronda)
+    /**
+     * Ronda que el alumno autenticado puede verificar (asignación vigente y fecha de hoy).
+     */
+    private function rondaAutorizada(int $idRonda): array
     {
-        $ronda = RondasProgramadas::findOne($id_ronda);
-        if (!$ronda) {
+        $ronda = RondasProgramadas::findOne($idRonda);
+        if ($ronda === null) {
             throw new NotFoundHttpException('La ronda no existe.');
         }
-
-        $existente = Verificaciones::find()
-            ->where(['id_ronda' => $id_ronda])
-            ->andWhere(['IS NOT', 'fecha_hora_fin', null])
-            ->one();
-        if ($existente) {
-            return $this->redirect(['view', 'id_verificacion' => $existente->id_verificacion]);
+        $alumno = AccesoRol::alumnoActual();
+        if ($alumno === null) {
+            throw new ForbiddenHttpException('Tu cuenta no está vinculada a un alumno activo de servicio social.');
+        }
+        if (!AccesoRol::alumnoAsignadoARonda((int) $alumno->id_alumno, $ronda)) {
+            throw new ForbiddenHttpException('Esta ronda no corresponde a tus turnos asignados.');
+        }
+        if ((string) $ronda->fecha_programada !== date('Y-m-d')) {
+            throw new ForbiddenHttpException('Solo puedes verificar las rondas programadas para hoy.');
         }
 
-        $checklist = Yii::$app->session->get('verif_checklist_' . $id_ronda, []);
-        $observaciones = Yii::$app->session->get('verif_observaciones_' . $id_ronda, '');
-        $errores = Yii::$app->session->get('verif_errores_' . $id_ronda, []);
+        return [$ronda, $alumno];
+    }
 
-        Yii::$app->session->remove('verif_checklist_' . $id_ronda);
-        Yii::$app->session->remove('verif_observaciones_' . $id_ronda);
-        Yii::$app->session->remove('verif_errores_' . $id_ronda);
+    public function actionCreate($id_ronda)
+    {
+        [$ronda] = $this->rondaAutorizada((int) $id_ronda);
 
-        $agrupadas = PreguntasVerificacion::findActivasAgrupadas();
+        $existente = Verificaciones::find()->where(['id_ronda' => (int) $ronda->id_ronda])->one();
+        if ($existente) {
+            return $this->redirigirVerificacionExistente($existente);
+        }
 
-        return $this->render('create', [
+        $clave = 'verif_' . (int) $ronda->id_ronda;
+        $session = Yii::$app->session;
+        $checklist = $session->get($clave . '_checklist', []);
+        $observaciones = $session->get($clave . '_observaciones', '');
+        $errores = $session->get($clave . '_errores', []);
+        $danosJson = $session->get($clave . '_danos', '[]');
+        $session->remove($clave . '_checklist');
+        $session->remove($clave . '_observaciones');
+        $session->remove($clave . '_errores');
+        $session->remove($clave . '_danos');
+
+        // token de envío único: evita duplicados por doble clic o recarga
+        $token = Yii::$app->security->generateRandomString(32);
+        $session->set($clave . '_token', $token);
+
+        $configurable = Esquema::flujoEspecial();
+
+        return $this->render('cuestionario', [
             'ronda' => $ronda,
-            'agrupadas' => $agrupadas,
-            'checklist' => $checklist,
-            'observaciones' => $observaciones,
-            'errores' => $errores,
+            'secciones' => PreguntasVerificacion::findActivasAgrupadas(),
+            'preguntaControl' => $configurable ? PreguntasVerificacion::findPreguntaControl() : null,
+            'configurable' => $configurable,
+            'danosHeredado' => $configurable ? null : ProcesoVerificacion::preguntaDanosHeredada(),
+            'tiposDano' => $configurable ? [] : TiposDano::findActivos(),
+            'checklist' => is_array($checklist) ? $checklist : [],
+            'observaciones' => (string) $observaciones,
+            'errores' => is_array($errores) ? $errores : [],
+            'danosJson' => is_string($danosJson) ? $danosJson : '[]',
+            'token' => $token,
         ]);
     }
 
     public function actionStore()
     {
         $request = Yii::$app->request;
-        if (!$request->isPost) {
-            return $this->redirect(['rondas-programadas/index']);
+        [$ronda, $alumno] = $this->rondaAutorizada((int) $request->post('id_ronda'));
+        $clave = 'verif_' . (int) $ronda->id_ronda;
+        $session = Yii::$app->session;
+
+        $existente = Verificaciones::find()->where(['id_ronda' => (int) $ronda->id_ronda])->one();
+        if ($existente !== null) {
+            return $this->redirigirVerificacionExistente($existente);
         }
 
-        $idRonda = (int) $request->post('id_ronda');
-        $ronda = RondasProgramadas::findOne($idRonda);
-        if (!$ronda) {
-            throw new NotFoundHttpException('La ronda no existe.');
-        }
-
-        $existente = Verificaciones::find()
-            ->where(['id_ronda' => $idRonda])
-            ->andWhere(['IS NOT', 'fecha_hora_fin', null])
-            ->exists();
-        if ($existente) {
-            Yii::$app->session->setFlash('error',
-                'Esta ronda ya fue registrada por otro alumno mientras contestabas.');
-            return $this->redirect(['/rondas-programadas/index']);
+        $token = (string) $request->post('token_envio', '');
+        $tokenSesion = (string) $session->get($clave . '_token', '');
+        if ($tokenSesion === '' || !hash_equals($tokenSesion, $token)) {
+            $session->setFlash('error', 'El formulario ya fue enviado o expiró. Revisa el estado de la ronda antes de continuar.');
+            return $this->redirect(['create', 'id_ronda' => (int) $ronda->id_ronda]);
         }
 
         $checklist = $request->post('checklist', []);
         $observaciones = trim((string) $request->post('observaciones', ''));
         $pin = trim((string) $request->post('pin', ''));
+        $danosJson = $request->post('danos_json', '[]');
 
-        $preguntas = PreguntasVerificacion::find()
-            ->where(['estado' => 1])
-            ->orderBy(['orden' => SORT_ASC])
-            ->all();
+        $proceso = new ProcesoVerificacion($ronda, $alumno, (int) Yii::$app->user->id);
+        $errores = $proceso->validar($checklist, $pin, $observaciones, $danosJson);
 
-        $errores = [];
-        $alumno = null;
-
-        foreach ($preguntas as $p) {
-            if ((int) $p->obligatoria === 1 && !isset($checklist[$p->id_pregunta])) {
-                $errores[] = [
-                    'tipo' => 'pregunta',
-                    'id_pregunta' => (int) $p->id_pregunta,
-                    'mensaje' => 'Falta responder: ' . $p->pregunta,
-                ];
-            }
+        if ($errores !== []) {
+            $session->set($clave . '_checklist', is_array($checklist) ? $checklist : []);
+            $session->set($clave . '_observaciones', mb_substr($observaciones, 0, 5000));
+            $session->set($clave . '_errores', $errores);
+            $session->set($clave . '_danos', is_string($danosJson) ? $danosJson : '[]');
+            return $this->redirect(['create', 'id_ronda' => (int) $ronda->id_ronda]);
         }
 
-        if ($pin === '') {
-            $errores[] = ['tipo' => 'pin', 'mensaje' => 'Debes ingresar tu PIN.'];
-        } elseif (!preg_match('/^[0-9]{4,10}$/', $pin)) {
-            $errores[] = ['tipo' => 'pin', 'mensaje' => 'El PIN debe ser numérico (4 a 10 dígitos).'];
-        } else {
-            $alumno = AlumnosServicioSocial::findByPin($pin);
-            if (!$alumno) {
-                $errores[] = ['tipo' => 'pin', 'mensaje' => 'PIN no reconocido. Verifica con tu coordinador.'];
-            }
-        }
-
-        if (!empty($errores)) {
-            Yii::$app->session->set('verif_checklist_' . $idRonda, $checklist);
-            Yii::$app->session->set('verif_observaciones_' . $idRonda, $observaciones);
-            Yii::$app->session->set('verif_errores_' . $idRonda, $errores);
-            return $this->redirect(['create', 'id_ronda' => $idRonda]);
-        }
-
-        $evidenciaFile = \yii\web\UploadedFile::getInstanceByName('evidencia');
-        $evidenciaPath = null;
-        if ($evidenciaFile !== null) {
-            $verificacionTemp = new Verificaciones();
-            $verificacionTemp->evidenciaFile = $evidenciaFile;
-            if (!$verificacionTemp->validate('evidenciaFile')) {
-                Yii::$app->session->setFlash('error',
-                    'La evidencia no es válida: '
-                    . implode(', ', $verificacionTemp->getErrors('evidenciaFile')));
-                Yii::$app->session->set('verif_checklist_' . $idRonda, $checklist);
-                Yii::$app->session->set('verif_observaciones_' . $idRonda, $observaciones);
-                return $this->redirect(['create', 'id_ronda' => $idRonda]);
-            }
-            $evidenciaPath = $verificacionTemp->uploadEvidencia();
-        }
-
-        $transaction = Yii::$app->db->beginTransaction();
         try {
-            $verificacion = new Verificaciones();
-            $verificacion->id_ronda = $idRonda;
-            $verificacion->id_alumno = $alumno->id_alumno;
-            $verificacion->id_sanitario = $ronda->id_sanitario;
-            $verificacion->fecha_hora_inicio = date('Y-m-d H:i:s');
-            $verificacion->fecha_hora_fin = date('Y-m-d H:i:s');
-            $verificacion->observaciones = $observaciones !== '' ? $observaciones : null;
-            $verificacion->checklist_json = json_encode($checklist, JSON_UNESCAPED_UNICODE);
-            $verificacion->evidencia_foto = $evidenciaPath;
-            $verificacion->resultado_general = 'Cumple';
-            $verificacion->save(false);
-
-            $reportesCreados = 0;
-
-            foreach ($preguntas as $p) {
-                $valor = $checklist[$p->id_pregunta] ?? null;
-                if ($valor === null) {
-                    continue;
-                }
-
-                $r = new RespuestasVerificacion();
-                $r->id_verificacion = $verificacion->id_verificacion;
-                $r->id_pregunta = $p->id_pregunta;
-                $r->respuesta = (string) $valor;
-                $r->save(false);
-
-                foreach ($p->getTiposReporteParaRespuesta((string) $valor) as $nombreTipo) {
-                    $tipo = TiposReporte::findOne(['nombre' => $nombreTipo, 'estado' => 1]);
-                    if (!$tipo) {
-                        continue;
-                    }
-
-                    $reporte = new Reportes();
-                    $reporte->id_sanitario = $ronda->id_sanitario;
-                    $reporte->id_tipo_reporte = $tipo->id_tipo_reporte;
-                    $reporte->id_verificacion = $verificacion->id_verificacion;
-                    $reporte->id_usuario_reporta = Yii::$app->user->id;
-                    $reporte->fecha_hora_reporte = date('Y-m-d H:i:s');
-                    $opciones = $p->getOptions();
-                    $reporte->descripcion = 'DETECTADO EN RONDA: '
-                        . mb_strtoupper($p->pregunta, 'UTF-8')
-                        . ' → '
-                        . mb_strtoupper($opciones[$valor] ?? (string) $valor, 'UTF-8');
-                    $reporte->prioridad = $tipo->prioridad ?: 'normal';
-                    $reporte->estado = 'Pendiente';
-                    $reporte->area_responsable = $tipo->area_responsable ?: 'intendencia';
-                    $reporte->evidencia_foto = $evidenciaPath;
-                    $reporte->save(false);
-
-                    $h = new HistorialReportes();
-                    $h->id_reporte = $reporte->id_reporte;
-                    $h->id_usuario = Yii::$app->user->id;
-                    $h->estado_anterior = null;
-                    $h->estado_nuevo = 'Pendiente';
-                    $h->fecha_hora = date('Y-m-d H:i:s');
-                    $h->observaciones = 'generado automáticamente desde verificación #'
-                        . $verificacion->id_verificacion;
-                    $h->save(false);
-
-                    $reportesCreados++;
-                }
-            }
-
-            // ===== procesar daños inmobiliarios =====
-            $danosJson = $request->post('danos_json', '[]');
-            $danosArr = json_decode($danosJson, true);
-
-            if (is_array($danosArr) && !empty($danosArr)) {
-                foreach ($danosArr as $index => $dano) {
-                    $idTipoDano = (int) ($dano['id_tipo_dano'] ?? 0);
-                    if ($idTipoDano <= 0) {
-                        continue;
-                    }
-
-                    $tipoDano = TiposDano::findOne($idTipoDano);
-                    if (!$tipoDano) {
-                        continue;
-                    }
-
-                    // buscar el tipo_reporte equivalente por nombre aproximado
-                   // usar el id_tipo_reporte mapeado directamente
-                    $idTipoRep = (int) $tipoDano->id_tipo_reporte;
-                    if ($idTipoRep <= 0) {
-                        // solo si el tipo_dano no está mapeado, usar fallback
-                        $fallback = TiposReporte::findOne(['nombre' => 'Otro daño de mantenimiento']);
-                        $idTipoRep = $fallback ? (int) $fallback->id_tipo_reporte : 0;
-                    }
-                    if ($idTipoRep <= 0) {
-                        continue;
-                    }
-
-                    $tipoReporte = TiposReporte::findOne($idTipoRep);
-                    if (!$tipoReporte) {
-                        continue;
-                    }
-
-                    // foto específica del daño
-                    $fotoDanoPath = null;
-                    $fotoFile = \yii\web\UploadedFile::getInstanceByName('dano_foto_' . $index);
-                    if ($fotoFile !== null) {
-                        $dir = Yii::getAlias('@webroot/uploads/reportes/' . date('Y/m'));
-                        if (!is_dir($dir)) {
-                            mkdir($dir, 0775, true);
-                        }
-                        $nombreArchivo = Yii::$app->security->generateRandomString(16)
-                            . '.' . $fotoFile->extension;
-                        $rutaCompleta = $dir . '/' . $nombreArchivo;
-                        if ($fotoFile->saveAs($rutaCompleta)) {
-                            $fotoDanoPath = 'uploads/reportes/' . date('Y/m') . '/' . $nombreArchivo;
-                        }
-                    }
-
-                    $rep = new Reportes();
-                    $rep->id_sanitario = $ronda->id_sanitario;
-                    $rep->id_tipo_reporte = $tipoReporte->id_tipo_reporte;
-                    $rep->id_verificacion = $verificacion->id_verificacion;
-                    $rep->id_usuario_reporta = Yii::$app->user->id;
-                    $rep->fecha_hora_reporte = date('Y-m-d H:i:s');
-                    $rep->descripcion = mb_strtoupper(
-                        $tipoDano->nombre . ': ' . ($dano['descripcion'] ?? ''),
-                        'UTF-8'
-                    );
-                    $rep->prioridad = $tipoDano->prioridad_default ?: 'normal';
-                    $rep->estado = 'Pendiente';
-                    $rep->area_responsable = 'recursos_materiales';
-                    $rep->evidencia_foto = $fotoDanoPath ?: $evidenciaPath;
-                    $rep->save(false);
-
-                    $rd = new ReportesDanos();
-                    $rd->id_reporte = $rep->id_reporte;
-                    $rd->id_tipo_dano = $idTipoDano;
-                    $rd->ubicacion_especifica = $dano['ubicacion'] ?? null;
-                    $rd->descripcion = $dano['descripcion'] ?? null;
-                    $rd->afecta_uso = $dano['afecta_uso'] ?? 'no_determinado';
-                    $rd->antiguedad = $dano['antiguedad'] ?? null;
-                    $rd->evidencia_foto = $fotoDanoPath;
-                    $rd->save(false);
-
-                    $h = new HistorialReportes();
-                    $h->id_reporte = $rep->id_reporte;
-                    $h->id_usuario = Yii::$app->user->id;
-                    $h->estado_anterior = null;
-                    $h->estado_nuevo = 'Pendiente';
-                    $h->fecha_hora = date('Y-m-d H:i:s');
-                    $h->observaciones = 'daño inmobiliario generado desde verificación #'
-                        . $verificacion->id_verificacion;
-                    $h->save(false);
-
-                    $reportesCreados++;
-                }
-            }
-
-            if ($reportesCreados > 0) {
-                $verificacion->resultado_general = 'Requiere atención';
-                $verificacion->save(false);
-            }
-
-            $ronda->estado = 'Completada';
-            $ronda->fecha_hora_inicio = $ronda->fecha_hora_inicio ?: date('Y-m-d H:i:s');
-            $ronda->fecha_hora_fin = date('Y-m-d H:i:s');
-            $ronda->save(false);
-
-            $transaction->commit();
-
-            Yii::$app->session->setFlash('success',
-                "Verificación guardada. Reportes generados: {$reportesCreados}."
-                . ($evidenciaPath ? ' Foto adjunta.' : ''));
-
-            return $this->redirect(['view', 'id_verificacion' => $verificacion->id_verificacion]);
+            $verificacion = $proceso->guardar($observaciones);
+        } catch (VerificacionDuplicadaException $e) {
+            return $this->redirigirVerificacionExistente(Verificaciones::findOne($e->idVerificacion));
         } catch (\Throwable $e) {
-            $transaction->rollBack();
-
-            if ($evidenciaPath) {
-                $archivo = Yii::getAlias('@webroot/' . $evidenciaPath);
-                if (is_file($archivo)) {
-                    @unlink($archivo);
-                }
-            }
-
             Yii::error($e->getMessage() . "\n" . $e->getTraceAsString(), __METHOD__);
-            Yii::$app->session->setFlash('error',
-                'No se pudo guardar la verificación: ' . $e->getMessage());
-            Yii::$app->session->set('verif_checklist_' . $idRonda, $checklist);
-            Yii::$app->session->set('verif_observaciones_' . $idRonda, $observaciones);
-            return $this->redirect(['create', 'id_ronda' => $idRonda]);
+            $session->set($clave . '_checklist', is_array($checklist) ? $checklist : []);
+            $session->set($clave . '_observaciones', mb_substr($observaciones, 0, 5000));
+            $session->set($clave . '_errores', [['tipo' => 'general', 'mensaje' => 'No se pudo guardar la verificación. Intenta de nuevo; si el problema persiste avisa al administrador.']]);
+            return $this->redirect(['create', 'id_ronda' => (int) $ronda->id_ronda]);
         }
+
+        $session->remove($clave . '_token');
+
+        if ($proceso->especialRequerido()) {
+            $session->setFlash('success', 'Cuestionario general guardado. Completa ahora el cuestionario de daños especiales para terminar la ronda.');
+            return $this->redirect(['especial', 'id_verificacion' => (int) $verificacion->id_verificacion]);
+        }
+
+        return $this->redirect(['view', 'id_verificacion' => (int) $verificacion->id_verificacion]);
+    }
+
+    private function redirigirVerificacionExistente(?Verificaciones $existente)
+    {
+        if ($existente === null) {
+            return $this->redirect(['/rondas-programadas/index']);
+        }
+        if (!AccesoRol::puedeVerVerificacion($existente)) {
+            Yii::$app->session->setFlash('error', 'Esta ronda ya fue registrada por otro alumno.');
+            return $this->redirect(['/rondas-programadas/index']);
+        }
+        if ($existente->hasAttribute('estado_especial') && $existente->estado_especial === EstadoEspecial::PENDIENTE) {
+            Yii::$app->session->setFlash('info', 'El cuestionario general ya está guardado. Continúa con la revisión especial.');
+            return $this->redirect(['especial', 'id_verificacion' => (int) $existente->id_verificacion]);
+        }
+        Yii::$app->session->setFlash('info', 'Esta ronda ya tiene una verificación registrada.');
+
+        return $this->redirect(['view', 'id_verificacion' => (int) $existente->id_verificacion]);
+    }
+
+    /** Verificación del alumno autenticado con revisión especial pendiente. */
+    private function verificacionEspecialPendiente(int $idVerificacion): ?Verificaciones
+    {
+        if (!Esquema::flujoEspecial()) {
+            throw new NotFoundHttpException('El cuestionario especial aún no está habilitado.');
+        }
+        $verificacion = Verificaciones::findOne($idVerificacion);
+        if ($verificacion === null || !AccesoRol::puedeVerVerificacion($verificacion)) {
+            throw new NotFoundHttpException('La verificación no existe.');
+        }
+        if ($verificacion->estado_especial !== EstadoEspecial::PENDIENTE) {
+            return null;
+        }
+
+        return $verificacion;
+    }
+
+    public function actionEspecial($id_verificacion)
+    {
+        $verificacion = $this->verificacionEspecialPendiente((int) $id_verificacion);
+        if ($verificacion === null) {
+            Yii::$app->session->setFlash('info', 'Esta verificación no tiene una revisión especial pendiente.');
+            return $this->redirect(['view', 'id_verificacion' => (int) $id_verificacion]);
+        }
+
+        $clave = 'especial_' . (int) $verificacion->id_verificacion;
+        $session = Yii::$app->session;
+        $errores = $session->get($clave . '_errores', []);
+        $datos = $session->get($clave . '_datos', []);
+        $session->remove($clave . '_errores');
+        $session->remove($clave . '_datos');
+        $token = Yii::$app->security->generateRandomString(32);
+        $session->set($clave . '_token', $token);
+
+        $tipos = TiposDano::find()->with(['tipoReporte', 'categoria'])->where(['estado' => 1])
+            ->orderBy(['orden' => SORT_ASC, 'nombre' => SORT_ASC])->all();
+        $categorias = CategoriasDano::find()->where(['estado' => 1])
+            ->orderBy(['orden' => SORT_ASC, 'nombre' => SORT_ASC])->all();
+
+        return $this->render('especial', [
+            'verificacion' => $verificacion,
+            'tipos' => $tipos,
+            'categorias' => $categorias,
+            'activos' => ServicioReportes::activosPorTipo((int) $verificacion->id_sanitario),
+            'errores' => is_array($errores) ? $errores : [],
+            'datos' => is_array($datos) ? $datos : [],
+            'token' => $token,
+        ]);
+    }
+
+    public function actionGuardarEspecial($id_verificacion)
+    {
+        $verificacion = $this->verificacionEspecialPendiente((int) $id_verificacion);
+        if ($verificacion === null) {
+            Yii::$app->session->setFlash('info', 'La revisión especial ya fue registrada.');
+            return $this->redirect(['view', 'id_verificacion' => (int) $id_verificacion]);
+        }
+        $request = Yii::$app->request;
+        $clave = 'especial_' . (int) $verificacion->id_verificacion;
+        $session = Yii::$app->session;
+
+        // si la carga supera post_max_size, PHP descarta todo el formulario
+        if ($request->post() === [] && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            $session->set($clave . '_errores', ['La carga supera el límite permitido por el servidor. Reduce la cantidad o el tamaño de las fotografías.']);
+            return $this->redirect(['especial', 'id_verificacion' => (int) $verificacion->id_verificacion]);
+        }
+
+        $token = (string) $request->post('token_envio', '');
+        $tokenSesion = (string) $session->get($clave . '_token', '');
+        if ($tokenSesion === '' || !hash_equals($tokenSesion, $token)) {
+            $session->setFlash('error', 'El formulario ya fue enviado o expiró. Revisa la información antes de enviarla de nuevo.');
+            return $this->redirect(['especial', 'id_verificacion' => (int) $verificacion->id_verificacion]);
+        }
+
+        $proceso = new ProcesoDanosEspeciales($verificacion, (int) Yii::$app->user->id);
+        $errores = $proceso->validar($request->post('grupos', []), $request->post('fotos_destino', []));
+        if ($errores !== []) {
+            $session->set($clave . '_errores', array_values(array_unique($errores)));
+            $session->set($clave . '_datos', $proceso->datosNormalizados());
+            return $this->redirect(['especial', 'id_verificacion' => (int) $verificacion->id_verificacion]);
+        }
+
+        try {
+            $resumen = $proceso->guardar();
+        } catch (VerificacionDuplicadaException $e) {
+            $session->setFlash('info', 'La revisión especial ya fue registrada.');
+            return $this->redirect(['view', 'id_verificacion' => (int) $verificacion->id_verificacion]);
+        } catch (\Throwable $e) {
+            Yii::error($e->getMessage() . "\n" . $e->getTraceAsString(), __METHOD__);
+            $session->set($clave . '_errores', ['No se pudo guardar la revisión especial. Tus datos se conservaron; vuelve a adjuntar las fotografías e inténtalo de nuevo.']);
+            $session->set($clave . '_datos', $proceso->datosNormalizados());
+            return $this->redirect(['especial', 'id_verificacion' => (int) $verificacion->id_verificacion]);
+        }
+
+        $session->remove($clave . '_token');
+        $session->setFlash('success', sprintf(
+            'Revisión especial guardada. Reportes nuevos: %d · reportes actualizados: %d · observaciones: %d · fotografías: %d. La ronda quedó completada.',
+            $resumen['creados'], $resumen['actualizados'], $resumen['observaciones'], $resumen['fotos']
+        ));
+
+        return $this->redirect(['view', 'id_verificacion' => (int) $verificacion->id_verificacion]);
     }
 
     public function actionView($id_verificacion)
     {
-        $model = Verificaciones::findOne($id_verificacion);
-        if (!$model) {
+        $model = Verificaciones::findOne((int) $id_verificacion);
+        if (!$model || !AccesoRol::puedeVerVerificacion($model)) {
             throw new NotFoundHttpException('La verificación no existe.');
         }
 
         $respuestas = RespuestasVerificacion::find()
-            ->where(['id_verificacion' => $id_verificacion])
+            ->where(['id_verificacion' => $model->id_verificacion])
             ->all();
 
         $preguntasPorId = [];
@@ -385,19 +356,37 @@ class VerificacionesController extends Controller
         }
 
         $reportes = Reportes::find()
-            ->where(['id_verificacion' => $id_verificacion])
+            ->with(['tipoReporte'])
+            ->where(['id_verificacion' => $model->id_verificacion])
             ->all();
 
-        $reportesDanos = ReportesDanos::find()
-            ->where(['id_reporte' => array_map(function ($r) { return $r->id_reporte; }, $reportes)])
+        $articulos = ReportesDanos::find()
+            ->with(['tipoDano'])
+            ->where(Esquema::tieneColumna('reportes_danos', 'id_verificacion')
+                ? ['or', ['id_verificacion' => $model->id_verificacion], ['id_reporte' => array_map(static fn ($r) => $r->id_reporte, $reportes)]]
+                : ['id_reporte' => array_map(static fn ($r) => $r->id_reporte, $reportes)])
             ->all();
+
+        $evidencias = [];
+        $observaciones = [];
+        if (Esquema::reportesEspeciales()) {
+            $evidencias = EvidenciasFotograficas::find()
+                ->where(['id_verificacion' => $model->id_verificacion])
+                ->orderBy(['id_evidencia' => SORT_ASC])
+                ->all();
+            $observaciones = ObservacionesReporte::find()
+                ->where(['id_verificacion' => $model->id_verificacion])
+                ->all();
+        }
 
         return $this->render('view', [
             'model' => $model,
             'respuestas' => $respuestas,
             'preguntasPorId' => $preguntasPorId,
             'reportes' => $reportes,
-            'reportesDanos' => $reportesDanos,
+            'articulos' => $articulos,
+            'evidencias' => $evidencias,
+            'observaciones' => $observaciones,
         ]);
     }
 }

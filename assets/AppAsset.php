@@ -31,6 +31,7 @@ class AppAsset extends AssetBundle
     public $js = [
      //   'js/color-mode.js',
         'js/password-toggle.js',
+        'js/confirm-modal.js',
     ];
     public $jsOptions = [
         'position' => View::POS_HEAD,

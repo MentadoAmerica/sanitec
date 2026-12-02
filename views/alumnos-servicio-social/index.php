@@ -21,9 +21,6 @@ $this->params['breadcrumbs'][] = $this->title;
         <div>
             <span class="admin-eyebrow">Servicio Social</span>
             <h1 class="admin-page-title">Alumnos de servicio social</h1>
-            <p class="admin-page-subtitle">
-                <?= number_format($dataProvider->getTotalCount()) ?> alumnos registrados
-            </p>
         </div>
         <div class="admin-page-actions">
             <?= Html::a(
@@ -60,7 +57,7 @@ $this->params['breadcrumbs'][] = $this->title;
             'filterModel' => $searchModel,
             'tableOptions' => ['class' => 'table admin-table align-middle mb-0'],
             'headerRowOptions' => ['class' => 'admin-table-head'],
-            'summary' => 'Mostrando {begin} a {end} de {total} registros',
+            'summary' => 'Mostrando {begin} a {end} de {totalCount} registros',
             'emptyText' => 'No hay alumnos de servicio social registrados.',
             'columns' => [
                 [
@@ -96,9 +93,9 @@ $this->params['breadcrumbs'][] = $this->title;
                     'format' => 'raw',
                     'value' => function ($m) {
                         if (empty($m->pin)) {
-                            return '<span class="admin-muted-count">sin pin</span>';
+                            return '<span class="admin-muted-count">sin PIN</span>';
                         }
-                        return '<code class="admin-code-chip">' . Html::encode($m->pin) . '</code>';
+                        return '<span class="admin-badge admin-badge-active">Asignado</span>';
                     },
                     'enableSorting' => false,
                     'filter' => false,

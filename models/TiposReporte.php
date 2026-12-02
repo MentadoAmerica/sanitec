@@ -27,6 +27,11 @@ class TiposReporte extends \yii\db\ActiveRecord
         return 'tipos_reporte';
     }
 
+    public const AREAS = [
+        'intendencia' => 'Intendencia',
+        'recursos_materiales' => 'Recursos Materiales',
+    ];
+
     /**
      * {@inheritdoc}
      */
@@ -35,11 +40,13 @@ class TiposReporte extends \yii\db\ActiveRecord
         return [
             [['categoria', 'prioridad'], 'default', 'value' => null],
             [['estado'], 'default', 'value' => 1],
+            [['area_responsable'], 'default', 'value' => 'intendencia'],
             [['nombre'], 'required'],
             [['estado'], 'integer'],
             [['nombre'], 'string', 'max' => 100],
             [['categoria'], 'string', 'max' => 50],
-            [['prioridad'], 'string', 'max' => 20],
+            [['prioridad'], 'in', 'range' => ['urgente', 'alta', 'normal', 'baja']],
+            [['area_responsable'], 'in', 'range' => array_keys(self::AREAS), 'message' => 'Selecciona un área válida.'],
         ];
     }
 
@@ -54,6 +61,7 @@ class TiposReporte extends \yii\db\ActiveRecord
             'categoria' => 'Categoria',
             'prioridad' => 'Prioridad',
             'estado' => 'Estado',
+            'area_responsable' => 'Área responsable',
         ];
     }
 

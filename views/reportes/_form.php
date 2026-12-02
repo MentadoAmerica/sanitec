@@ -85,6 +85,14 @@ foreach ($sanitarios as $s) {
                 'placeholder' => 'Describe el problema detectado',
             ]) ?>
         </div>
+        <?php if (!$model->isNewRecord && (int) Yii::$app->user->identity->id_rol === 1): ?>
+            <div class="col-md-6">
+                <?= $form->field($model, 'area_responsable')->dropDownList(
+                    \app\models\TiposReporte::AREAS,
+                    ['class' => 'form-select']
+                )->label('Área responsable')->hint('Si cambias el tipo de reporte sin cambiar el área, se usará el área del nuevo tipo. Todo cambio de área queda en el historial.') ?>
+            </div>
+        <?php endif; ?>
     </div>
 
     <div class="admin-form-actions">

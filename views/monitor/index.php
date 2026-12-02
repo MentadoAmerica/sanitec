@@ -58,7 +58,7 @@ $limpiarDescripcion = function (?string $desc): string {
             </div>
             <div class="monitor-full-clock">
                 <span id="monitor-full-time"><?= date('H:i') ?></span>
-                <small id="monitor-full-date"><?= Html::encode(Yii::$app->formatter->asDate('now', 'php:l d/m/Y')) ?></small>
+                <small id="monitor-full-date"><?= Html::encode(\app\models\FechaEs::diaYFecha()) ?></small>
             </div>
             <button type="button" id="btn-fullscreen" class="monitor-fullscreen-btn" title="Pantalla completa">
                 <i class="bi bi-fullscreen"></i>

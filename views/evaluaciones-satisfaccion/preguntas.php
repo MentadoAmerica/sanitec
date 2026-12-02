@@ -12,7 +12,6 @@ $this->params['breadcrumbs'][] = $this->title;
         <div>
             <span class="admin-eyebrow">Administración</span>
             <h1 class="admin-page-title">Administrar encuesta</h1>
-            <p class="admin-page-subtitle">Edita las preguntas, opciones y estado que verá el público al escanear un QR.</p>
         </div>
         <div class="admin-page-actions">
             <?= Html::a('Ver respuestas', ['index'], ['class' => 'btn-cancel-admin']) ?>

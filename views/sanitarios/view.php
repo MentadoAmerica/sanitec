@@ -83,9 +83,6 @@ CSS);
             <div>
                 <span class="admin-eyebrow">Detalle</span>
                 <h1 class="admin-page-title"><?= Html::encode($this->title) ?></h1>
-                <p class="admin-page-subtitle">
-                    Información completa del sanitario registrado
-                </p>
             </div>
             <div class="admin-page-actions">
                 <?= Html::a(

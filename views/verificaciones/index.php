@@ -15,9 +15,6 @@ $this->params['breadcrumbs'][] = $this->title;
         <div>
             <span class="admin-eyebrow">Servicio Social</span>
             <h1 class="admin-page-title">Mis verificaciones</h1>
-            <p class="admin-page-subtitle">
-                Rondas realizadas y resultados registrados.
-            </p>
         </div>
         <div class="admin-page-actions">
             <?= Html::a(
@@ -28,7 +25,7 @@ $this->params['breadcrumbs'][] = $this->title;
         </div>
     </header>
 
-    <?php if ($alumno === null): ?>
+    <?php if ($alumno === null && empty($esAdmin)): ?>
         <div class="admin-alert admin-alert-warning">
             <i class="bi bi-exclamation-triangle-fill"></i>
             <div>
@@ -57,7 +54,7 @@ $this->params['breadcrumbs'][] = $this->title;
                 ]),
                 'tableOptions' => ['class' => 'table admin-table align-middle mb-0'],
                 'headerRowOptions' => ['class' => 'admin-table-head'],
-                'summary' => 'Mostrando {begin} a {end} de {total} registros',
+                'summary' => 'Mostrando {begin} a {end} de {totalCount} registros',
                 'columns' => [
                     [
                         'label' => 'Inicio',
@@ -102,6 +99,11 @@ $this->params['breadcrumbs'][] = $this->title;
                         'label' => 'Estado',
                         'format' => 'raw',
                         'value' => function ($m) {
+                            if ($m->hasAttribute('estado_especial') && $m->estado_especial === \app\models\EstadoEspecial::PENDIENTE) {
+                                return (int) Yii::$app->user->identity->id_rol === 2
+                                    ? Html::a('Revisión especial pendiente', ['especial', 'id_verificacion' => $m->id_verificacion], ['class' => 'admin-badge admin-badge-warning'])
+                                    : '<span class="admin-badge admin-badge-warning">Revisión especial pendiente</span>';
+                            }
                             return $m->fecha_hora_fin === null
                                 ? '<span class="admin-badge admin-badge-warning">En curso</span>'
                                 : '<span class="admin-badge admin-badge-active">Finalizada</span>';

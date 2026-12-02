@@ -3,6 +3,8 @@
 namespace app\controllers;
 
 use Yii;
+use app\models\AccesoRol;
+use app\models\Esquema;
 use app\models\RondasProgramadas;
 use app\models\HorariosServicioSocial;
 use app\models\Sanitarios;
@@ -24,10 +26,14 @@ class RondasProgramadasController extends Controller
                     [
                         'allow' => true,
                         'roles' => ['@'],
-                        'matchCallback' => function () {
-                            $rol = (int) Yii::$app->user->identity->id_rol;
-                            return in_array($rol, [1, 2], true);
-                        },
+                        'actions' => ['index'],
+                        'matchCallback' => static fn () => AccesoRol::tieneRol([AccesoRol::ADMIN, AccesoRol::SERVICIO_SOCIAL]),
+                    ],
+                    [
+                        'allow' => true,
+                        'roles' => ['@'],
+                        'actions' => ['create', 'update', 'delete', 'view'],
+                        'matchCallback' => static fn () => AccesoRol::esAdmin(),
                     ],
                 ],
             ],
@@ -43,30 +49,52 @@ class RondasProgramadasController extends Controller
     public function actionIndex()
     {
         $hoy = date('Y-m-d');
+        $esAdmin = AccesoRol::esAdmin();
+        $conEspecial = Esquema::cuestionarioConfigurable();
 
-        $filas = (new Query())
-            ->select([
-                'rp.id_ronda',
-                'rp.estado AS estado_ronda',
-                'rp.hora_programada',
-                'rp.fecha_programada',
-                'hss.nombre_turno',
-                'hss.hora_inicio',
-                'hss.hora_fin',
-                's.id_sanitario',
-                's.nombre AS sanitario_nombre',
-                'e.id_edificio',
-                'e.nombre AS edificio_nombre',
-                'v.id_verificacion',
-                'v.fecha_hora_fin AS verificacion_fin',
-            ])
+        $columnas = [
+            'rp.id_ronda',
+            'rp.estado AS estado_ronda',
+            'rp.hora_programada',
+            'rp.fecha_programada',
+            'hss.nombre_turno',
+            'hss.hora_inicio',
+            'hss.hora_fin',
+            's.id_sanitario',
+            's.nombre AS sanitario_nombre',
+            'e.id_edificio',
+            'e.nombre AS edificio_nombre',
+            'v.id_verificacion',
+            'v.fecha_hora_fin AS verificacion_fin',
+        ];
+        if ($conEspecial) {
+            $columnas[] = 'v.estado_especial';
+        }
+
+        $query = (new Query())
+            ->select($columnas)
             ->from(['rp' => '{{%rondas_programadas}}'])
             ->innerJoin(['hss' => '{{%horarios_servicio_social}}'], 'hss.id_horario_ss = rp.id_horario_ss')
             ->innerJoin(['s' => '{{%sanitarios}}'], 's.id_sanitario = rp.id_sanitario')
             ->innerJoin(['e' => '{{%edificios}}'], 'e.id_edificio = s.id_edificio')
             ->leftJoin(['v' => '{{%verificaciones}}'],
                 'v.id_ronda = rp.id_ronda AND v.fecha_hora_fin IS NOT NULL')
-            ->where(['rp.fecha_programada' => $hoy])
+            ->where(['rp.fecha_programada' => $hoy]);
+
+        if (!$esAdmin) {
+            // servicio social: solo rondas de turnos asignados y vigentes para el alumno autenticado
+            $alumno = AccesoRol::alumnoActual();
+            $idAlumno = $alumno !== null ? (int) $alumno->id_alumno : 0;
+            $query->andWhere(['exists', (new Query())
+                ->from(['ahs' => '{{%alumno_horarios_ss}}'])
+                ->where('ahs.id_horario_ss = rp.id_horario_ss')
+                ->andWhere(['ahs.id_alumno' => $idAlumno, 'ahs.estado' => 1])
+                ->andWhere('ahs.fecha_inicio <= rp.fecha_programada')
+                ->andWhere('ahs.fecha_fin IS NULL OR ahs.fecha_fin >= rp.fecha_programada'),
+            ]);
+        }
+
+        $filas = $query
             ->orderBy([
                 'hss.hora_inicio' => SORT_ASC,
                 'e.nombre' => SORT_ASC,
@@ -88,8 +116,6 @@ class RondasProgramadasController extends Controller
             }
             $grupos[$clave]['sanitarios'][] = $f;
         }
-
-        $esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
 
         return $this->render('index', [
             'grupos' => array_values($grupos),
@@ -220,8 +246,21 @@ class RondasProgramadasController extends Controller
     public function actionDelete($id_ronda)
     {
         $model = $this->findModel($id_ronda);
-        $model->delete();
-        Yii::$app->session->setFlash('success', 'Ronda eliminada.');
+
+        // una ronda con verificación conserva su historial (verificaciones, reportes, evidencias)
+        $conVerificacion = (new Query())->from('{{%verificaciones}}')->where(['id_ronda' => (int) $model->id_ronda])->exists();
+        if ($conVerificacion) {
+            Yii::$app->session->setFlash('error', 'No se puede eliminar una ronda que ya tiene verificación registrada.');
+            return $this->redirect(['index']);
+        }
+
+        try {
+            $model->delete();
+            Yii::$app->session->setFlash('success', 'Ronda eliminada.');
+        } catch (\yii\db\IntegrityException $e) {
+            Yii::$app->session->setFlash('error', 'No se puede eliminar la ronda porque tiene registros asociados.');
+        }
+
         return $this->redirect(['index']);
     }
 

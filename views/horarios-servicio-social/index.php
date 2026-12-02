@@ -1,10 +1,13 @@
 <?php
 
 use yii\helpers\Html;
+use yii\helpers\Url;
 
 /** @var yii\web\View $this */
 /** @var array $porTurno */
 /** @var array $turnos */
+/** @var array<int, int> $inscritos */
+/** @var array<int, array{total:int, proximas:int}> $rondas */
 
 $this->title = 'Horarios y asignaciones';
 $this->params['breadcrumbs'][] = $this->title;
@@ -17,9 +20,6 @@ $ordenDia = ['Lunes' => 1, 'Martes' => 2, 'Miércoles' => 3, 'Jueves' => 4, 'Vie
         <div>
             <span class="admin-eyebrow">Administración</span>
             <h1 class="admin-page-title">Horarios y asignaciones</h1>
-            <p class="admin-page-subtitle">
-                Administra los horarios del personal de intendencia y de Servicio Social.
-            </p>
         </div>
     </header>
 
@@ -30,11 +30,18 @@ $ordenDia = ['Lunes' => 1, 'Martes' => 2, 'Miércoles' => 3, 'Jueves' => 4, 'Vie
 
     <header class="admin-subheader">
         <h2 class="admin-subtitle">Horarios de Servicio Social</h2>
-        <?= Html::a(
-            '<i class="bi bi-plus-lg me-2"></i>Nuevo horario',
-            ['create'],
-            ['class' => 'btn-primary-admin', 'encode' => false]
-        ) ?>
+        <div class="admin-page-actions">
+            <?= Html::a(
+                '<i class="bi bi-person-plus me-2"></i>Asignar alumnos',
+                ['/alumno-horarios-ss/create', 'volver' => 'horario'],
+                ['class' => 'btn-secondary-admin', 'encode' => false]
+            ) ?>
+            <?= Html::a(
+                '<i class="bi bi-plus-lg me-2"></i>Nuevo horario',
+                ['create'],
+                ['class' => 'btn-primary-admin', 'encode' => false]
+            ) ?>
+        </div>
     </header>
 
     <?php if (empty($turnos)): ?>
@@ -79,8 +86,9 @@ $ordenDia = ['Lunes' => 1, 'Martes' => 2, 'Miércoles' => 3, 'Jueves' => 4, 'Vie
                                     <th style="width:120px;">Inicio</th>
                                     <th style="width:120px;">Término</th>
                                     <th>Duración</th>
+                                    <th style="width:120px;">Alumnos</th>
                                     <th style="width:100px;">Estado</th>
-                                    <th style="width:200px;text-align:right;">Acciones</th>
+                                    <th style="width:300px;text-align:right;">Acciones</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -93,6 +101,10 @@ $ordenDia = ['Lunes' => 1, 'Martes' => 2, 'Miércoles' => 3, 'Jueves' => 4, 'Vie
                                         $mm = $min % 60;
                                         $duracion = $hh . ' h' . ($mm > 0 ? ' ' . $mm . ' min' : '');
                                     }
+                                    $idH = (int) $h->id_horario_ss;
+                                    $nAlumnos = $inscritos[$idH] ?? 0;
+                                    $totalRondas = $rondas[$idH]['total'] ?? 0;
+                                    $rondasProximas = $rondas[$idH]['proximas'] ?? 0;
                                     ?>
                                     <tr>
                                         <td class="fw-semibold"><?= Html::encode($h->dia_semana) ?></td>
@@ -108,6 +120,13 @@ $ordenDia = ['Lunes' => 1, 'Martes' => 2, 'Miércoles' => 3, 'Jueves' => 4, 'Vie
                                         </td>
                                         <td class="text-muted"><?= Html::encode($duracion) ?></td>
                                         <td>
+                                            <?= Html::a(
+                                                $nAlumnos > 0 ? $nAlumnos . ' inscrito(s)' : 'Ninguno',
+                                                ['asignaciones', 'id_horario_ss' => $idH],
+                                                ['class' => 'admin-text-link']
+                                            ) ?>
+                                        </td>
+                                        <td>
                                             <?php if ($h->estado): ?>
                                                 <span class="admin-badge admin-badge-active">Activo</span>
                                             <?php else: ?>
@@ -115,22 +134,59 @@ $ordenDia = ['Lunes' => 1, 'Martes' => 2, 'Miércoles' => 3, 'Jueves' => 4, 'Vie
                                             <?php endif; ?>
                                         </td>
                                         <td class="text-end">
+                                            <?php if ($h->estado): ?>
+                                                <?= Html::a(
+                                                    'Asignar',
+                                                    ['/alumno-horarios-ss/create', 'id_horario_ss' => $idH, 'volver' => 'horario'],
+                                                    ['class' => 'btn-action-view', 'title' => 'Asignar alumnos a este horario']
+                                                ) ?>
+                                            <?php endif; ?>
                                             <?= Html::a(
                                                 'Editar',
                                                 ['update', 'id_horario_ss' => $h->id_horario_ss],
                                                 ['class' => 'btn-action-edit']
                                             ) ?>
-                                            <?= Html::a(
-                                                'Eliminar',
-                                                ['delete', 'id_horario_ss' => $h->id_horario_ss],
-                                                [
-                                                    'class' => 'btn-action-delete',
-                                                    'data' => [
-                                                        'confirm' => '¿Eliminar este bloque de horario?',
-                                                        'method' => 'post',
-                                                    ],
-                                                ]
-                                            ) ?>
+                                            <?php if ($totalRondas > 0): ?>
+                                                <?php
+                                                $mensaje = "Este horario tiene {$totalRondas} ronda(s) asociada(s)";
+                                                if ($rondasProximas > 0) {
+                                                    $mensaje .= ", {$rondasProximas} pendiente(s) o futura(s)";
+                                                }
+                                                $mensaje .= '. Para conservar el historial no se puede eliminar.';
+                                                if ($h->estado) {
+                                                    $mensaje .= ' Si lo desactivas no se borra ninguna ronda, verificación ni reporte'
+                                                        . ($rondasProximas > 0 ? ', y las rondas pendientes o futuras seguirán disponibles para los alumnos inscritos.' : '.');
+                                                }
+                                                ?>
+                                                <?= Html::a(
+                                                    'Eliminar',
+                                                    ['asignaciones', 'id_horario_ss' => $idH, '#' => 'rondas'],
+                                                    [
+                                                        'class' => 'btn-action-delete',
+                                                        'data' => array_filter([
+                                                            'bloqueo' => $mensaje,
+                                                            'bloqueo-titulo' => 'Horario con rondas asociadas',
+                                                            'bloqueo-ver-url' => Url::to(['asignaciones', 'id_horario_ss' => $idH, '#' => 'rondas']),
+                                                            'bloqueo-ver-texto' => 'Ver rondas asociadas',
+                                                            'bloqueo-accion-url' => $h->estado ? Url::to(['desactivar', 'id_horario_ss' => $idH]) : null,
+                                                            'bloqueo-accion-texto' => 'Desactivar horario',
+                                                        ]),
+                                                    ]
+                                                ) ?>
+                                            <?php else: ?>
+                                                <?= Html::a(
+                                                    'Eliminar',
+                                                    ['delete', 'id_horario_ss' => $h->id_horario_ss],
+                                                    [
+                                                        'class' => 'btn-action-delete',
+                                                        'data' => [
+                                                            'confirm' => '¿Eliminar este bloque de horario?',
+                                                            'confirm-title' => 'Eliminar horario',
+                                                            'method' => 'post',
+                                                        ],
+                                                    ]
+                                                ) ?>
+                                            <?php endif; ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>

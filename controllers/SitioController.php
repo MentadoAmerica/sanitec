@@ -142,7 +142,7 @@ private function getServicioSocialData(User $identity): array
     $rondasPendientesHoy = (int) $db->createCommand(
         "SELECT COUNT(*) FROM {{%rondas_programadas}} rp
          WHERE rp.fecha_programada = CURDATE()
-           AND LOWER(rp.estado) IN ('pendiente', 'en curso')
+           AND LOWER(rp.estado) IN ('pendiente', 'programada', 'en curso')
            AND $rondasAsignadas",
         $paramsAlumno
     )->queryScalar();
@@ -162,7 +162,7 @@ private function getServicioSocialData(User $identity): array
          INNER JOIN {{%sanitarios}} s ON s.id_sanitario = rp.id_sanitario
          INNER JOIN {{%edificios}} e ON e.id_edificio = s.id_edificio
          WHERE rp.fecha_programada >= CURDATE()
-           AND LOWER(rp.estado) IN ('pendiente', 'en curso')
+           AND LOWER(rp.estado) IN ('pendiente', 'programada', 'en curso')
            AND $rondasAsignadas
          ORDER BY rp.fecha_programada ASC, rp.hora_programada ASC
          LIMIT 10",
@@ -235,6 +235,7 @@ private function getIntendenteData(): array
          INNER JOIN {{%sanitarios}} s ON s.id_sanitario = r.id_sanitario
          INNER JOIN {{%edificios}} e ON e.id_edificio = s.id_edificio
          WHERE LOWER(r.estado) = 'pendiente'
+           AND r.area_responsable = 'intendencia'
          ORDER BY
              CASE LOWER(COALESCE(NULLIF(r.prioridad, ''), tr.prioridad))
                  WHEN 'urgente' THEN 0
@@ -256,12 +257,14 @@ private function getIntendenteData(): array
          INNER JOIN {{%sanitarios}} s ON s.id_sanitario = r.id_sanitario
          INNER JOIN {{%edificios}} e ON e.id_edificio = s.id_edificio
          WHERE LOWER(r.estado) IN ('en atención', 'en atencion')
+           AND r.area_responsable = 'intendencia'
          ORDER BY r.fecha_hora_reporte ASC"
     )->queryAll();
 
     $atendidosHoy = (int) $db->createCommand(
         "SELECT COUNT(*) FROM {{%reportes}}
          WHERE DATE(fecha_cierre) = CURDATE()
+           AND area_responsable = 'intendencia'
            AND LOWER(estado) IN ('atendido', 'cerrado')"
     )->queryScalar();
     
