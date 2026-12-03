@@ -6,6 +6,8 @@ namespace app\widgets;
 
 use Yii;
 use yii\bootstrap5\Alert as BootstrapAlert;
+use yii\helpers\Html;
+use yii\web\View;
 
 /**
  * Alert widget renders a message from session flash. All flash messages are displayed
@@ -58,11 +60,17 @@ class Alert extends \yii\bootstrap5\Widget
         }
 
         $appendClass = isset($this->options['class']) ? ' ' . $this->options['class'] : '';
+        $toasts = '';
 
         foreach (array_keys($this->alertTypes) as $type) {
             $flash = $session->getFlash($type);
 
             foreach ((array) $flash as $i => $message) {
+                // los éxitos se muestran como toast flotante; errores, avisos e información permanecen en el contenido
+                if ($type === 'success') {
+                    $toasts .= $this->renderToast($this->getId() . '-' . $type . '-' . $i, (string) $message);
+                    continue;
+                }
                 echo BootstrapAlert::widget(
                     [
                         'body' => $message,
@@ -78,5 +86,38 @@ class Alert extends \yii\bootstrap5\Widget
 
             $session->removeFlash($type);
         }
+
+        if ($toasts !== '') {
+            echo '<div class="sanitec-toast-container" aria-live="polite" aria-atomic="true">' . $toasts . '</div>';
+            $this->getView()->registerJs(self::TOAST_JS, View::POS_END, 'sanitec-toasts');
+        }
+    }
+
+    /** Duración visible de la notificación antes de cerrarse sola (ms). */
+    private const TOAST_MS = 4000;
+
+    private const TOAST_JS = <<<'JS'
+document.querySelectorAll('.sanitec-toast').forEach(function (el) {
+    var ms = parseInt(el.getAttribute('data-delay'), 10) || 4000;
+    var cerrar = function () {
+        el.classList.remove('show');
+        setTimeout(function () { el.remove(); }, 250);
+    };
+    var timer = setTimeout(cerrar, ms);
+    var btn = el.querySelector('.btn-close');
+    if (btn) {
+        btn.addEventListener('click', function () { clearTimeout(timer); cerrar(); });
+    }
+});
+JS;
+
+    private function renderToast(string $id, string $message): string
+    {
+        return '<div id="' . Html::encode($id) . '" class="toast sanitec-toast show" role="status" data-delay="' . self::TOAST_MS . '">'
+            . '<div class="d-flex align-items-start">'
+            . '<i class="bi bi-check-circle-fill sanitec-toast-icon" aria-hidden="true"></i>'
+            . '<div class="toast-body">' . $message . '</div>'
+            . '<button type="button" class="btn-close me-2 mt-2" aria-label="Cerrar"></button>'
+            . '</div></div>';
     }
 }

@@ -258,7 +258,7 @@ $renderPregunta = static function ($p, string $grupo, array $checklist, int $num
     <div class="admin-card mt-3" id="pin-card">
         <h2 class="h6 fw-bold mb-2">PIN personal</h2>
         <p class="admin-muted-count mb-2">
-            Ingresa <strong>tu</strong> PIN de alumno. Solo se acepta el PIN de la cuenta con la que iniciaste sesión.
+            Ingresa <strong>tu</strong> PIN de alumno: identifica quién realizó la verificación y queda registrado a tu nombre.
         </p>
         <input type="password" name="pin" id="verif-pin" class="form-control verif-pin-input" inputmode="numeric"
                pattern="[0-9]{4,10}" maxlength="10" placeholder="••••••" autocomplete="off">

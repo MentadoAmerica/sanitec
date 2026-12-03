@@ -24,7 +24,7 @@ $sanitario = $verificacion->sanitario;
 $edificio = $sanitario ? $sanitario->edificio : null;
 $turno = $ronda ? $ronda->horarioSs : null;
 $alumno = $verificacion->alumno;
-$usuarioAlumno = $alumno ? $alumno->usuario : null;
+$nombreAlumno = $alumno ? $alumno->getNombreCompleto() : '—';
 
 // agrupación configurable por categoría; los tipos sin categoría se muestran al final
 $grupos = [];
@@ -59,7 +59,7 @@ $grupos = array_filter($grupos, static fn ($g) => $g['tipos'] !== []);
     <header class="admin-page-header">
         <div>
             <span class="admin-eyebrow">Ronda en curso · Paso 2 de 2</span>
-            <h1 class="admin-page-title">Cuestionario de daños especiales</h1>
+            <h1 class="admin-page-title">Cuestionario de daños especiales</h1>
         </div>
     </header>
 
@@ -94,7 +94,7 @@ $grupos = array_filter($grupos, static fn ($g) => $g['tipos'] !== []);
                 <?= $turno ? Html::encode(' · ' . $turno->nombre_turno) : '' ?>
             </strong>
         </div>
-        <div class="verif-preview-item"><span class="verif-preview-label">Alumno responsable</span><strong><?= Html::encode($usuarioAlumno ? $usuarioAlumno->getNombreCompleto() : '—') ?></strong></div>
+        <div class="verif-preview-item"><span class="verif-preview-label">Alumno responsable</span><strong><?= Html::encode($nombreAlumno) ?></strong></div>
     </div>
 
     <?= Html::beginForm(['guardar-especial', 'id_verificacion' => (int) $verificacion->id_verificacion], 'post', [

@@ -7,8 +7,10 @@ use app\models\AccesoRol;
 use app\models\AlumnosServicioSocial;
 use app\models\CategoriasDano;
 use app\models\EstadoEspecial;
+use app\models\EstadoRonda;
 use app\models\Esquema;
 use app\models\EvidenciasFotograficas;
+use app\models\LimiteIntentosPin;
 use app\models\ObservacionesReporte;
 use app\models\PreguntasVerificacion;
 use app\models\ProcesoDanosEspeciales;
@@ -43,10 +45,10 @@ class VerificacionesController extends Controller
                         'matchCallback' => static fn () => AccesoRol::tieneRol([AccesoRol::ADMIN, AccesoRol::SERVICIO_SOCIAL]),
                     ],
                     [
-                        // solo el alumno de servicio social registra verificaciones con su propio PIN
+                        // la cuenta compartida inicia rondas; el alumno responsable se identifica con su PIN
                         'allow' => true,
                         'roles' => ['@'],
-                        'actions' => ['create', 'store', 'especial', 'guardar-especial'],
+                        'actions' => ['create', 'store', 'especial', 'guardar-especial', 'identificar-especial'],
                         'matchCallback' => static fn () => AccesoRol::tieneRol([AccesoRol::SERVICIO_SOCIAL]),
                     ],
                 ],
@@ -56,6 +58,7 @@ class VerificacionesController extends Controller
                 'actions' => [
                     'store' => ['POST'],
                     'guardar-especial' => ['POST'],
+                    'identificar-especial' => ['POST'],
                 ],
             ],
         ];
@@ -74,59 +77,58 @@ class VerificacionesController extends Controller
             ]);
         }
 
-        $alumno = AccesoRol::alumnoActual();
-
-        if (!$alumno) {
-            return $this->render('index', [
-                'alumno' => null,
-                'esAdmin' => false,
-                'verificaciones' => [],
-            ]);
-        }
-
-        $verificaciones = Verificaciones::find()
-            ->where(['id_alumno' => $alumno->id_alumno])
-            ->orderBy(['fecha_hora_inicio' => SORT_DESC])
-            ->limit(50)
-            ->all();
+        // cuenta compartida: solo las verificaciones registradas o retomadas con PIN en esta sesión
+        $ids = AccesoRol::idsRecordados('verificaciones');
 
         return $this->render('index', [
-            'alumno' => $alumno,
+            'alumno' => null,
             'esAdmin' => false,
-            'verificaciones' => $verificaciones,
+            'verificaciones' => $ids === [] ? [] : Verificaciones::find()
+                ->where(['id_verificacion' => $ids])
+                ->orderBy(['fecha_hora_inicio' => SORT_DESC])
+                ->all(),
         ]);
     }
 
-    /**
-     * Ronda que el alumno autenticado puede verificar (asignación vigente y fecha de hoy).
-     */
-    private function rondaAutorizada(int $idRonda): array
+    private function ronda(int $idRonda): RondasProgramadas
     {
         $ronda = RondasProgramadas::findOne($idRonda);
         if ($ronda === null) {
             throw new NotFoundHttpException('La ronda no existe.');
         }
-        $alumno = AccesoRol::alumnoActual();
-        if ($alumno === null) {
-            throw new ForbiddenHttpException('Tu cuenta no está vinculada a un alumno activo de servicio social.');
-        }
-        if (!AccesoRol::alumnoAsignadoARonda((int) $alumno->id_alumno, $ronda)) {
-            throw new ForbiddenHttpException('Esta ronda no corresponde a tus turnos asignados.');
-        }
-        if ((string) $ronda->fecha_programada !== date('Y-m-d')) {
-            throw new ForbiddenHttpException('Solo puedes verificar las rondas programadas para hoy.');
-        }
 
-        return [$ronda, $alumno];
+        return $ronda;
+    }
+
+    private function claveInicio(RondasProgramadas $ronda): string
+    {
+        return 'verif_' . (int) $ronda->id_ronda . '_inicio';
+    }
+
+    /** Impide iniciar rondas que no estén disponibles (también por URL directa). */
+    private function exigirDisponible(array $estado): void
+    {
+        if (!$estado['iniciar']) {
+            throw new ForbiddenHttpException('No se puede iniciar esta ronda (' . $estado['etiqueta'] . '). ' . $estado['motivo'] . '.');
+        }
     }
 
     public function actionCreate($id_ronda)
     {
-        [$ronda] = $this->rondaAutorizada((int) $id_ronda);
+        $ronda = $this->ronda((int) $id_ronda);
 
         $existente = Verificaciones::find()->where(['id_ronda' => (int) $ronda->id_ronda])->one();
         if ($existente) {
             return $this->redirigirVerificacionExistente($existente);
+        }
+        $estado = EstadoRonda::paraRonda($ronda);
+        $this->exigirDisponible($estado);
+
+        // el servidor registra cuándo se abrió el cuestionario para poder terminarlo dentro de la tolerancia
+        $session = Yii::$app->session;
+        $inicio = $session->get($this->claveInicio($ronda));
+        if (!is_array($inicio) || ($inicio['fecha'] ?? null) !== EstadoRonda::hoy()) {
+            $session->set($this->claveInicio($ronda), ['fecha' => EstadoRonda::hoy(), 'ts' => time()]);
         }
 
         $clave = 'verif_' . (int) $ronda->id_ronda;
@@ -164,13 +166,20 @@ class VerificacionesController extends Controller
     public function actionStore()
     {
         $request = Yii::$app->request;
-        [$ronda, $alumno] = $this->rondaAutorizada((int) $request->post('id_ronda'));
+        $ronda = $this->ronda((int) $request->post('id_ronda'));
         $clave = 'verif_' . (int) $ronda->id_ronda;
         $session = Yii::$app->session;
 
         $existente = Verificaciones::find()->where(['id_ronda' => (int) $ronda->id_ronda])->one();
         if ($existente !== null) {
             return $this->redirigirVerificacionExistente($existente);
+        }
+
+        // disponible, o iniciada válidamente en esta sesión y dentro de la tolerancia posterior al horario
+        $estado = EstadoRonda::paraRonda($ronda);
+        $inicio = $session->get($this->claveInicio($ronda));
+        if (!EstadoRonda::puedeFinalizar($estado, is_array($inicio) ? $inicio : null)) {
+            $this->exigirDisponible($estado);
         }
 
         $token = (string) $request->post('token_envio', '');
@@ -185,7 +194,7 @@ class VerificacionesController extends Controller
         $pin = trim((string) $request->post('pin', ''));
         $danosJson = $request->post('danos_json', '[]');
 
-        $proceso = new ProcesoVerificacion($ronda, $alumno, (int) Yii::$app->user->id);
+        $proceso = new ProcesoVerificacion($ronda, (int) Yii::$app->user->id);
         $errores = $proceso->validar($checklist, $pin, $observaciones, $danosJson);
 
         if ($errores !== []) {
@@ -209,8 +218,12 @@ class VerificacionesController extends Controller
         }
 
         $session->remove($clave . '_token');
+        $session->remove($this->claveInicio($ronda));
+        // la sesión que validó el PIN puede consultar esta verificación y continuar directamente al especial
+        AccesoRol::recordar('verificaciones', (int) $verificacion->id_verificacion);
 
         if ($proceso->especialRequerido()) {
+            AccesoRol::recordar('especial', (int) $verificacion->id_verificacion);
             $session->setFlash('success', 'Cuestionario general guardado. Completa ahora el cuestionario de daños especiales para terminar la ronda.');
             return $this->redirect(['especial', 'id_verificacion' => (int) $verificacion->id_verificacion]);
         }
@@ -223,27 +236,28 @@ class VerificacionesController extends Controller
         if ($existente === null) {
             return $this->redirect(['/rondas-programadas/index']);
         }
-        if (!AccesoRol::puedeVerVerificacion($existente)) {
-            Yii::$app->session->setFlash('error', 'Esta ronda ya fue registrada por otro alumno.');
-            return $this->redirect(['/rondas-programadas/index']);
-        }
-        if ($existente->hasAttribute('estado_especial') && $existente->estado_especial === EstadoEspecial::PENDIENTE) {
+        if ($existente->hasAttribute('estado_especial') && $existente->estado_especial === EstadoEspecial::PENDIENTE
+            && !AccesoRol::esAdmin()) {
             Yii::$app->session->setFlash('info', 'El cuestionario general ya está guardado. Continúa con la revisión especial.');
             return $this->redirect(['especial', 'id_verificacion' => (int) $existente->id_verificacion]);
+        }
+        if (!AccesoRol::puedeVerVerificacion($existente)) {
+            Yii::$app->session->setFlash('info', 'Esta ronda ya fue completada.');
+            return $this->redirect(['/rondas-programadas/index']);
         }
         Yii::$app->session->setFlash('info', 'Esta ronda ya tiene una verificación registrada.');
 
         return $this->redirect(['view', 'id_verificacion' => (int) $existente->id_verificacion]);
     }
 
-    /** Verificación del alumno autenticado con revisión especial pendiente. */
+    /** Verificación con revisión especial pendiente (null si ya no está pendiente). */
     private function verificacionEspecialPendiente(int $idVerificacion): ?Verificaciones
     {
         if (!Esquema::flujoEspecial()) {
             throw new NotFoundHttpException('El cuestionario especial aún no está habilitado.');
         }
         $verificacion = Verificaciones::findOne($idVerificacion);
-        if ($verificacion === null || !AccesoRol::puedeVerVerificacion($verificacion)) {
+        if ($verificacion === null) {
             throw new NotFoundHttpException('La verificación no existe.');
         }
         if ($verificacion->estado_especial !== EstadoEspecial::PENDIENTE) {
@@ -253,12 +267,24 @@ class VerificacionesController extends Controller
         return $verificacion;
     }
 
+    /**
+     * Solo la sesión que validó el PIN del alumno responsable (o que lo volvió a validar) puede continuar un especial.
+     * Esto impide que otro alumno complete un especial atribuido a un responsable distinto.
+     */
+    private function especialAutorizado(Verificaciones $verificacion): bool
+    {
+        return AccesoRol::recordado('especial', (int) $verificacion->id_verificacion);
+    }
+
     public function actionEspecial($id_verificacion)
     {
         $verificacion = $this->verificacionEspecialPendiente((int) $id_verificacion);
         if ($verificacion === null) {
             Yii::$app->session->setFlash('info', 'Esta verificación no tiene una revisión especial pendiente.');
-            return $this->redirect(['view', 'id_verificacion' => (int) $id_verificacion]);
+            return $this->redirect(['/rondas-programadas/index']);
+        }
+        if (!$this->especialAutorizado($verificacion)) {
+            return $this->render('pin-especial', ['verificacion' => $verificacion]);
         }
 
         $clave = 'especial_' . (int) $verificacion->id_verificacion;
@@ -286,12 +312,36 @@ class VerificacionesController extends Controller
         ]);
     }
 
+    /** Vuelve a identificar al alumno responsable con su PIN para retomar un especial desde otra sesión. */
+    public function actionIdentificarEspecial($id_verificacion)
+    {
+        $verificacion = $this->verificacionEspecialPendiente((int) $id_verificacion);
+        if ($verificacion === null) {
+            Yii::$app->session->setFlash('info', 'Esta verificación no tiene una revisión especial pendiente.');
+            return $this->redirect(['/rondas-programadas/index']);
+        }
+        $pin = trim((string) Yii::$app->request->post('pin', ''));
+        $resultado = LimiteIntentosPin::identificar($pin, (int) Yii::$app->user->id, null, (int) $verificacion->id_alumno);
+        if ($resultado['error'] !== null) {
+            Yii::$app->session->setFlash('error', $resultado['error']);
+        } else {
+            AccesoRol::recordar('especial', (int) $verificacion->id_verificacion);
+            AccesoRol::recordar('verificaciones', (int) $verificacion->id_verificacion);
+        }
+
+        return $this->redirect(['especial', 'id_verificacion' => (int) $verificacion->id_verificacion]);
+    }
+
     public function actionGuardarEspecial($id_verificacion)
     {
         $verificacion = $this->verificacionEspecialPendiente((int) $id_verificacion);
         if ($verificacion === null) {
             Yii::$app->session->setFlash('info', 'La revisión especial ya fue registrada.');
-            return $this->redirect(['view', 'id_verificacion' => (int) $id_verificacion]);
+            return $this->redirect(['/rondas-programadas/index']);
+        }
+        if (!$this->especialAutorizado($verificacion)) {
+            Yii::$app->session->setFlash('error', 'Identifica primero al alumno responsable con su PIN.');
+            return $this->redirect(['especial', 'id_verificacion' => (int) $verificacion->id_verificacion]);
         }
         $request = Yii::$app->request;
         $clave = 'especial_' . (int) $verificacion->id_verificacion;

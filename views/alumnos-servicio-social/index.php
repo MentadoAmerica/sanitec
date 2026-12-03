@@ -34,9 +34,8 @@ $this->params['breadcrumbs'][] = $this->title;
     <div class="admin-alert admin-alert-warning" style="margin-bottom:16px;">
         <i class="bi bi-info-circle-fill"></i>
         <div>
-            Para dar de alta un alumno, primero crea su cuenta en
-            <?= Html::a('Usuarios', ['/usuarios/index'], ['class' => 'fw-semibold']) ?>
-            con rol <strong>Servicio Social</strong>. El sistema te llevará automáticamente aquí para completar su matrícula y generar su PIN.
+            Los alumnos no necesitan cuenta propia: acceden con la cuenta compartida de Servicio Social y se identifican con su PIN
+            al finalizar el cuestionario.
         </div>
     </div>
 
@@ -69,11 +68,12 @@ $this->params['breadcrumbs'][] = $this->title;
                 [
                     'label' => 'Nombre completo',
                     'value' => function ($m) {
-                        return $m->usuario ? $m->usuario->getNombreCompleto() : '—';
+                        return $m->getNombreCompleto();
                     },
                     'contentOptions' => ['class' => 'fw-semibold'],
                     'enableSorting' => false,
-                    'filter' => false,
+                    'filter' => \app\models\Esquema::tieneColumna('alumnos_servicio_social', 'nombre')
+                        ? Html::activeTextInput($searchModel, 'nombre', ['class' => 'form-control']) : false,
                 ],
                 [
                     'attribute' => 'matricula',
@@ -101,9 +101,9 @@ $this->params['breadcrumbs'][] = $this->title;
                     'filter' => false,
                 ],
                 [
-                    'label' => 'Correo',
+                    'label' => 'Cuenta',
                     'value' => function ($m) {
-                        return $m->usuario ? $m->usuario->correo : '—';
+                        return $m->usuario ? $m->usuario->correo : 'Cuenta compartida';
                     },
                     'enableSorting' => false,
                     'filter' => false,

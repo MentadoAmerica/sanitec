@@ -80,9 +80,7 @@ $estadoInscripcion = static function ($i) use ($hoy): array {
                         <?php foreach ($inscripciones as $i): ?>
                             <?php
                             $alumno = $i->alumno;
-                            $nombre = $alumno && $alumno->usuario
-                                ? $alumno->usuario->getNombreCompleto()
-                                : 'Alumno #' . $i->id_alumno;
+                            $nombre = $alumno ? $alumno->getNombreCompleto() : 'Alumno #' . $i->id_alumno;
                             [$etiqueta, $claseEstado] = $estadoInscripcion($i);
                             ?>
                             <tr>

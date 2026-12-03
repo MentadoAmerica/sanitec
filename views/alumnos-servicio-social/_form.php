@@ -2,47 +2,15 @@
 
 use yii\bootstrap5\ActiveForm;
 use yii\bootstrap5\Html;
-use app\models\Usuarios;
-use app\models\AlumnosServicioSocial;
 
 /** @var yii\web\View $this */
 /** @var app\models\AlumnosServicioSocial $model */
 /** @var yii\bootstrap5\ActiveForm $form */
 
-$idsYaVinculados = AlumnosServicioSocial::find()
-    ->select('id_usuario')
-    ->where(['IS NOT', 'id_usuario', null])
-    ->andWhere(['NOT', ['id_usuario' => $model->id_usuario ?: 0]])
-    ->column();
-
-$usuariosDisponibles = Usuarios::find()
-    ->where(['estado' => 1, 'id_rol' => 2])
-    ->andWhere(['NOT IN', 'id_usuario', $idsYaVinculados])
-    ->orderBy(['nombre' => SORT_ASC])
-    ->all();
-
-$opcionesUsuarios = [];
-foreach ($usuariosDisponibles as $u) {
-    $opcionesUsuarios[$u->id_usuario] = $u->getNombreCompleto() . ' · ' . $u->correo;
-}
-
-$hayUsuariosSinAsignar = count($usuariosDisponibles) > 0;
 $tienePin = !$model->isNewRecord && $model->tienePinGuardado();
 ?>
 
 <div class="admin-form">
-    <?php if (!$hayUsuariosSinAsignar && $model->isNewRecord): ?>
-        <div class="admin-alert admin-alert-warning">
-            <i class="bi bi-exclamation-triangle-fill"></i>
-            <div>
-                <strong>No hay cuentas disponibles.</strong>
-                Primero crea la cuenta del alumno en
-                <?= Html::a('Usuarios', ['/usuarios/index'], ['class' => 'fw-semibold']) ?>
-                con rol <em>Servicio Social</em>, luego regresa aquí a vincularla.
-            </div>
-        </div>
-    <?php endif; ?>
-
     <?php $form = ActiveForm::begin([
         'id' => 'alumnos-servicio-social-form',
         // sin estado verde: solo se marcan los errores
@@ -59,15 +27,11 @@ $tienePin = !$model->isNewRecord && $model->tienePinGuardado();
             <div class="admin-card h-100">
                 <h3 class="admin-form-section-title mb-3">Datos del alumno</h3>
                 <div class="row g-3">
-                    <div class="col-12">
-                        <?= $form->field($model, 'id_usuario')->dropDownList(
-                            $opcionesUsuarios,
-                            [
-                                'prompt' => 'Selecciona una cuenta',
-                                'class' => 'form-select',
-                                'disabled' => !$hayUsuariosSinAsignar && $model->isNewRecord,
-                            ]
-                        )->hint($model->isNewRecord ? false : 'Al cambiar la cuenta se actualiza la vinculación del alumno.') ?>
+                    <div class="col-12 col-sm-6">
+                        <?= $form->field($model, 'nombre')->textInput(['maxlength' => 100, 'autocomplete' => 'off']) ?>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <?= $form->field($model, 'apellidos')->textInput(['maxlength' => 100, 'autocomplete' => 'off']) ?>
                     </div>
                     <div class="col-12 col-sm-7">
                         <?= $form->field($model, 'matricula')->textInput([

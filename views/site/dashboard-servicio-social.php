@@ -28,7 +28,7 @@ $clasePrio = function (string $p): string {
         <div>
             <span class="admin-eyebrow">SANITEC · SERVICIO SOCIAL</span>
             <h1 class="h2 mb-2">Hola, <?= Html::encode($nombreAlumno) ?></h1>
-            <p class="mb-0">Tus horarios, rondas asignadas e incidencias reportadas.</p>
+            <p class="mb-0">Rondas del día e incidencias reportadas.</p>
         </div>
         <div class="admin-date">
             <i class="bi bi-calendar3 me-2" aria-hidden="true"></i>
@@ -155,13 +155,13 @@ $clasePrio = function (string $p): string {
         <div class="admin-panel-heading">
             <div>
                 <span class="admin-eyebrow">HORARIO ASIGNADO</span>
-                <h2 class="h5 mb-0">Mis turnos activos</h2>
+                <h2 class="h5 mb-0">Turnos de hoy</h2>
             </div>
         </div>
         <?php if ($horariosAsignados === []): ?>
             <div class="admin-empty-state">
                 <i class="bi bi-calendar-x" aria-hidden="true"></i>
-                <span>No tienes un horario activo asignado. Consulta con administración.</span>
+                <span>No hay horarios activos para hoy.</span>
             </div>
         <?php else: ?>
             <div class="table-responsive">

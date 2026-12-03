@@ -4,6 +4,8 @@ namespace app\controllers;
 
 use Yii;
 use app\models\AccesoRol;
+use app\models\AlumnosServicioSocial;
+use app\models\EstadoRonda;
 use app\models\Esquema;
 use app\models\RondasProgramadas;
 use app\models\HorariosServicioSocial;
@@ -48,7 +50,8 @@ class RondasProgramadasController extends Controller
 
     public function actionIndex()
     {
-        $hoy = date('Y-m-d');
+        $ahora = EstadoRonda::ahora();
+        $hoy = $ahora->format('Y-m-d');
         $esAdmin = AccesoRol::esAdmin();
         $conEspecial = Esquema::cuestionarioConfigurable();
 
@@ -60,6 +63,8 @@ class RondasProgramadasController extends Controller
             'hss.nombre_turno',
             'hss.hora_inicio',
             'hss.hora_fin',
+            'hss.dia_semana',
+            'hss.estado AS horario_estado',
             's.id_sanitario',
             's.nombre AS sanitario_nombre',
             'e.id_edificio',
@@ -71,7 +76,8 @@ class RondasProgramadasController extends Controller
             $columnas[] = 'v.estado_especial';
         }
 
-        $query = (new Query())
+        // la cuenta compartida ve todas las rondas del día, sin depender de alumnos ni de inscripciones
+        $filas = (new Query())
             ->select($columnas)
             ->from(['rp' => '{{%rondas_programadas}}'])
             ->innerJoin(['hss' => '{{%horarios_servicio_social}}'], 'hss.id_horario_ss = rp.id_horario_ss')
@@ -79,22 +85,7 @@ class RondasProgramadasController extends Controller
             ->innerJoin(['e' => '{{%edificios}}'], 'e.id_edificio = s.id_edificio')
             ->leftJoin(['v' => '{{%verificaciones}}'],
                 'v.id_ronda = rp.id_ronda AND v.fecha_hora_fin IS NOT NULL')
-            ->where(['rp.fecha_programada' => $hoy]);
-
-        if (!$esAdmin) {
-            // servicio social: solo rondas de turnos asignados y vigentes para el alumno autenticado
-            $alumno = AccesoRol::alumnoActual();
-            $idAlumno = $alumno !== null ? (int) $alumno->id_alumno : 0;
-            $query->andWhere(['exists', (new Query())
-                ->from(['ahs' => '{{%alumno_horarios_ss}}'])
-                ->where('ahs.id_horario_ss = rp.id_horario_ss')
-                ->andWhere(['ahs.id_alumno' => $idAlumno, 'ahs.estado' => 1])
-                ->andWhere('ahs.fecha_inicio <= rp.fecha_programada')
-                ->andWhere('ahs.fecha_fin IS NULL OR ahs.fecha_fin >= rp.fecha_programada'),
-            ]);
-        }
-
-        $filas = $query
+            ->where(['rp.fecha_programada' => $hoy])
             ->orderBy([
                 'hss.hora_inicio' => SORT_ASC,
                 'e.nombre' => SORT_ASC,
@@ -104,6 +95,18 @@ class RondasProgramadasController extends Controller
 
         $grupos = [];
         foreach ($filas as $f) {
+            $f['estado_calc'] = EstadoRonda::calcular([
+                'fecha_programada' => $f['fecha_programada'],
+                'hora_inicio' => $f['hora_inicio'],
+                'hora_fin' => $f['hora_fin'],
+                'dia_semana' => $f['dia_semana'],
+                'horario_estado' => $f['horario_estado'],
+                'id_verificacion' => $f['id_verificacion'],
+                'estado_especial' => $f['estado_especial'] ?? null,
+                'estado_ronda' => $f['estado_ronda'],
+            ], $ahora);
+            $f['puede_ver'] = !empty($f['id_verificacion'])
+                && ($esAdmin || AccesoRol::recordado('verificaciones', (int) $f['id_verificacion']));
             $clave = $f['nombre_turno'] . '|' . $f['edificio_nombre'] . '|' . $f['hora_inicio'];
             if (!isset($grupos[$clave])) {
                 $grupos[$clave] = [
@@ -117,17 +120,37 @@ class RondasProgramadasController extends Controller
             $grupos[$clave]['sanitarios'][] = $f;
         }
 
+        // especiales pendientes (de cualquier fecha) con su responsable y antigüedad, solo para el administrador
+        $especialesPendientes = [];
+        if ($esAdmin && $conEspecial) {
+            $especialesPendientes = (new Query())
+                ->select(['v.id_verificacion', 'v.id_alumno', 'v.fecha_hora_inicio', 's.nombre AS sanitario_nombre', 'a.id_alumno AS alumno_id'])
+                ->from(['v' => '{{%verificaciones}}'])
+                ->innerJoin(['s' => '{{%sanitarios}}'], 's.id_sanitario = v.id_sanitario')
+                ->leftJoin(['a' => '{{%alumnos_servicio_social}}'], 'a.id_alumno = v.id_alumno')
+                ->where(['v.estado_especial' => 'pendiente'])
+                ->orderBy(['v.fecha_hora_inicio' => SORT_ASC])
+                ->all();
+            foreach ($especialesPendientes as &$p) {
+                $alumno = AlumnosServicioSocial::findOne((int) $p['id_alumno']);
+                $p['alumno'] = $alumno !== null ? $alumno->getNombreCompleto() : '—';
+            }
+            unset($p);
+        }
+
         return $this->render('index', [
             'grupos' => array_values($grupos),
             'fecha' => $hoy,
             'esAdmin' => $esAdmin,
+            'ahora' => $ahora,
+            'especialesPendientes' => $especialesPendientes,
         ]);
     }
 
     public function actionCreate()
 {
     $model = new RondasProgramadas();
-    $model->fecha_programada = date('Y-m-d');
+    $model->fecha_programada = EstadoRonda::hoy();
     $model->estado = 'Pendiente';
 
     $turnos = HorariosServicioSocial::find()
@@ -169,8 +192,7 @@ class RondasProgramadasController extends Controller
 
         // validar que el turno corresponda al día de la fecha
         if ($turno && !empty($model->fecha_programada)) {
-            $dias = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-            $diaFecha = $dias[(int) date('w', strtotime($model->fecha_programada))];
+            $diaFecha = EstadoRonda::diaDeFecha((string) $model->fecha_programada);
             if ($turno->dia_semana !== $diaFecha) {
                 $errores[] = "El turno seleccionado es para {$turno->dia_semana}, pero la fecha elegida es {$diaFecha}.";
             }
@@ -228,7 +250,7 @@ class RondasProgramadasController extends Controller
     {
         $model = $this->findModel($id_ronda);
 
-        if ($this->request->isPost && $model->load($this->request->post()) && $model->save()) {
+        if ($this->request->isPost && $model->load($this->request->post()) && $this->diaCoincide($model) && $model->save()) {
             Yii::$app->session->setFlash('success', 'Ronda actualizada correctamente.');
             return $this->redirect(['index']);
         }
@@ -241,6 +263,23 @@ class RondasProgramadasController extends Controller
             'turnos' => $turnos,
             'sanitarios' => $sanitarios,
         ]);
+    }
+
+    /** Al editar, la fecha debe corresponder al día del horario (solo si cambió la fecha o el horario). */
+    private function diaCoincide(RondasProgramadas $model): bool
+    {
+        if (!$model->isAttributeChanged('fecha_programada') && !$model->isAttributeChanged('id_horario_ss')) {
+            return true;
+        }
+        $turno = HorariosServicioSocial::findOne((int) $model->id_horario_ss);
+        $dia = EstadoRonda::diaDeFecha((string) $model->fecha_programada);
+        if ($turno !== null && $dia !== '' && $turno->dia_semana !== $dia) {
+            $model->addError('fecha_programada', "El turno seleccionado es para {$turno->dia_semana}, pero la fecha elegida es {$dia}.");
+
+            return false;
+        }
+
+        return true;
     }
 
     public function actionDelete($id_ronda)

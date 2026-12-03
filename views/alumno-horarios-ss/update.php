@@ -10,9 +10,7 @@ $this->params['breadcrumbs'][] = ['label' => 'Inscripción a turnos', 'url' => [
 $this->params['breadcrumbs'][] = ['label' => 'Inscripción #' . $model->id_alumno_horario, 'url' => ['view', 'id_alumno_horario' => $model->id_alumno_horario]];
 $this->params['breadcrumbs'][] = 'Editar';
 
-$nombreAlumno = $model->alumno && $model->alumno->usuario
-    ? $model->alumno->usuario->getNombreCompleto()
-    : 'alumno';
+$nombreAlumno = $model->alumno ? $model->alumno->getNombreCompleto() : 'alumno';
 ?>
 
 <section class="admin-page">

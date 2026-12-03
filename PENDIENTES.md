@@ -1,6 +1,6 @@
 # SANITEC — Estado del desarrollo y pendientes
 
-Documento de traspaso al cierre de esta etapa (2026-12-02). Nada de lo aquí descrito como «pendiente» se implementó todavía.
+Documento de traspaso. Última actualización: 2026-12-03 (cierre temporal de etapa para compartir con la compañera: **cuenta compartida de Servicio Social**, ver §1.1). Lo descrito como «pendiente» no se implementó todavía.
 
 > **Cómo leer este documento**
 > - **Error confirmado**: se reprodujo o se comprobó en el código/BD.
@@ -12,10 +12,29 @@ Documento de traspaso al cierre de esta etapa (2026-12-02). Nada de lo aquí des
 
 ## 1. Funcionalidades implementadas en esta etapa
 
+### 1.1 Servicio Social con cuenta compartida (2026-12-03) — migraciones nuevas **ya aplicadas en la BD de desarrollo** (en otro entorno hay que aplicarlas, §6)
+Una sola cuenta de rol 2 para todos los alumnos; cada alumno se identifica por su **PIN** al terminar el cuestionario general.
+- **Alumnos sin cuenta**: se registran con nombre, apellidos, matrícula y PIN (sin elegir usuario). `AlumnosServicioSocial::getNombreCompleto()` centraliza el nombre (usa el usuario vinculado solo como respaldo). `id_usuario` queda opcional; los alumnos anteriores conservan id, cuenta, matrícula, PIN e historial.
+- **Rondas del día** (`RondasProgramadasController::actionIndex`, `views/rondas-programadas/index.php`): la cuenta compartida ve **todas** las rondas de hoy, sin depender de alumno ni inscripción. Estados calculados por `models/EstadoRonda.php` (sin columnas nuevas): *Próxima, Disponible, En curso, Completada, Vencida, Horario inactivo* (y «No disponible» si la fecha no corresponde al día del horario). Cada ronda muestra horario, sanitario, estado y el motivo si no puede realizarse.
+- **Reglas de servidor** (`VerificacionesController::create/store`): solo se abre/guarda una ronda *Disponible* (URL directa incluida). El inicio se registra en la **sesión del servidor**; una verificación iniciada puede guardarse hasta **15 min** después del fin del horario (`params['toleranciaRondaMinutos']`). Ronda completada: no se duplica (índice único + `FOR UPDATE` conservados). Fecha/hora con `America/Matamoros` (sin `CURDATE()`).
+- **«En curso»** solo se muestra cuando hay una verificación con **cuestionario especial pendiente** (estado persistido). El cuestionario general aún sin guardar no tiene estado persistido y no se muestra como «En curso».
+- **Identificación por PIN** (`models/LimiteIntentosPin::identificar`, `ProcesoVerificacion`): PIN de alumno activo; mensaje genérico para PIN incorrecto/inactivo; `verificaciones.id_alumno` = alumno identificado; `id_usuario_reporta`/`id_usuario_sube` = cuenta compartida. Límites de intentos: 5 por sesión/10 min, 20 por IP+cuenta/10 min y 100 globales por cuenta/5 min (caché), para que un solo dispositivo no bloquee a todos. PIN nuevo: mínimo 6 dígitos y único; se conservan ceros iniciales; el PIN no se guarda en logs, URLs ni sesión.
+- **Cuestionario especial**: la misma sesión que validó el PIN continúa directo; desde otra sesión se pide el PIN **del alumno responsable** (`verificaciones/pin-especial`, acción `identificar-especial`, POST); el PIN de otro alumno se rechaza. El administrador ve en *Rondas programadas* los especiales pendientes con responsable y antigüedad.
+- **Permisos** (`AccesoRol`): la cuenta compartida solo accede a verificaciones/reportes/evidencias que **registró o retomó con PIN en su sesión** (ids en sesión, máx. 50); el administrador conserva todo el historial; Intendencia/Recursos Materiales sin cambios. Se eliminaron `alumnoActual()` y `alumnoAsignadoARonda()`.
+- **Inscripciones a turnos**: se retiraron del menú, de «Turnos de servicio social» (botones y columna) y del perfil del alumno (tarjeta de turnos y «Inscribir ahora»). Tablas, registros y las pantallas `alumno-horarios-ss/*` y `horarios-servicio-social/asignaciones` se conservan (acceso por URL / «Ver rondas asociadas»); **ya no son obligatorias**.
+- **Menú del administrador (Servicio Social)**: Turnos de Servicio Social → Rondas del día (`rondas-programadas/index`) → Programar rondas (`rondas-programadas/create`) → Alumnos de Servicio Social.
+- **Notificaciones flotantes** (`widgets/Alert.php` + estilos `.sanitec-toast*` en `sanitec.css`): los mensajes flash de **éxito** salen como toast arriba a la derecha (debajo de la barra), con icono, detalles guinda, cierre automático a los 4 s y botón de cierre; adaptable a móvil y sin desplazar el contenido. Errores, advertencias e información siguen como alertas en el contenido. «1 sanitario» (singular) corregido en *Rondas del día*; otros textos con «ronda(s)», «bloque(s)», etc. no se tocaron.
+- **Editar rondas**: `actionUpdate` ahora valida que la fecha corresponda al día del horario (resuelve el error confirmado de la etapa anterior).
+- **HMAC del PIN (preparado, NO activado)**: `models/PinAlumno.php`, `commands/PinController.php` (`pin/estado`, `pin/hash`). La columna `pin_hash` ya existe en desarrollo pero **ningún alumno tiene hash todavía** (comprobado 2026-12-03) y el PIN sigue en texto plano. Ver §5.1.
+- **Integración física de credenciales de Intendencia: NO implementada en este repositorio y fuera del alcance de esta etapa.** No existe ruta, controlador ni método que reciba una lectura de credencial; nada actualiza reportes automáticamente a partir de un intendente. Se **conservan sin cambios** las tablas `servicios` (check-in/check-out; hoy solo el administrador las consulta/edita), `personal` (`identificador`, p. ej. `INT-001`), `atenciones_reportes` (ningún código la escribe) e `historial_reportes` (registra al usuario que cambia el estado) para una integración futura. Los reportes de Intendencia se atienden hoy con `ReportesController::actionCambiarEstado` (solo administrador). Ver §7.
+- Archivos nuevos: `models/EstadoRonda.php`, `models/PinAlumno.php`, `commands/PinController.php`, `views/verificaciones/pin-especial.php`, `tests/Unit/ServicioSocialCompartidoTest.php`, 2 migraciones.
+
+### 1.2 Etapas anteriores
+
 ### Servicio Social
 - **PIN personal** (alumnos): se genera automáticamente; el detalle muestra `••••••`, botón *Generar nuevo PIN* (POST + CSRF, solo administrador), el PIN nuevo se muestra una sola vez y se puede copiar.
 - **Formulario de edición/alta de alumnos**: dos tarjetas (Datos del alumno / PIN personal), sin validaciones en verde antes de interactuar.
-- **Asignación de horarios**: pantalla `horarios-servicio-social/asignaciones` (alumnos inscritos y rondas del horario), botón «Asignar alumnos», «Asignar» por fila, precarga de alumno/horario en la inscripción y retorno al origen, enlace «Inscripción a turnos» en el menú.
+- **Asignación de horarios** (ahora **fuera del flujo obligatorio**, ver §1.1): pantalla `horarios-servicio-social/asignaciones` (alumnos inscritos y rondas del horario).
 - **Eliminar horarios con rondas**: se conserva la protección; el modal muestra el número de rondas (y cuántas son pendientes/futuras) y ofrece *Cancelar*, *Ver rondas asociadas* y *Desactivar horario* (solo cambia `estado`, sin cascadas). Los horarios inactivos ahora se listan.
 - **Rondas**: no se puede eliminar una ronda que ya tiene verificación; el estado `Programada` cuenta como pendiente en el tablero del alumno.
 - **Cuestionario general en 4 etapas** (A, B, C, D): un solo formulario, navegación Anterior/Siguiente, validación por etapa, contador y barra de progreso, pasos completados/pendientes/actual, PIN solo en la etapa D. Revalida todo en servidor (`ProcesoVerificacion::validar`).
@@ -42,6 +61,9 @@ Documento de traspaso al cierre de esta etapa (2026-12-02). Nada de lo aquí des
 - Detección del problema de asignación de horarios (0 inscripciones) y de ventanas de confirmación nativas.
 - Observación del cuestionario general con las tres secciones y los apartados finales repetidos (motivo de la reorganización en etapas).
 - Asignación automática de PIN (indicador «Asignado»).
+- **Cuenta compartida (2026-12-03, reportado por el equipo en la BD de desarrollo):** visualización de las rondas del día desde la cuenta de Servicio Social; realización del **cuestionario general**; y **generación de seis reportes de Intendencia en BIB-01** (IDs 2 a 7, todos `Pendiente`, área `intendencia`). Más un reporte de Recursos Materiales en A-01 (ID 1, `Pendiente`).
+- Datos que lo respaldan (solo lectura, 2026-12-03): 2 alumnos activos — «Alumno Prueba» (con cuenta) y «Pedro Saldivar» (**sin cuenta**, `id_usuario` NULL); 3 verificaciones (alumnos 2, 3 y 2); la verificación 3 tiene el **especial pendiente**.
+- **No se registró** como probado manualmente: continuación/recuperación del especial con PIN, concurrencia entre dos dispositivos, PIN incorrecto/inactivo en navegador, notificaciones flotantes en móvil, ni el menú nuevo en los demás roles. Ver §3.0.
 
 > Cualquier otra prueba manual debe registrarse aquí por quien la ejecute. **No se asumen** pruebas manuales no mencionadas.
 
@@ -52,11 +74,30 @@ Documento de traspaso al cierre de esta etapa (2026-12-02). Nada de lo aquí des
 | Migración `m261202_000001` (up y down), guardado de encuestas, estadísticas, acciones de administración (crear, editar, versionar, quitar opciones, categorías, mover), rechazo por honeypot/tiempo/token reutilizado/límite | Base **temporal** con estructura copiada (ya eliminada); tu BD real no se tocó | OK |
 | Modal institucional (Esc, foco, doble clic, móvil), cuestionario en etapas (validación, regreso conservando respuestas, errores de servidor), encuesta pública (condiciones, exclusividad, «otro», validación), paginación | HTML estático generado con las vistas reales, en el navegador integrado | OK |
 | `php -l` y `git diff --check` | Todos los archivos modificados | Sin errores |
+| **Cuenta compartida** (2026-12-03): `tests/Unit/ServicioSocialCompartidoTest.php` (estados, tolerancia, día/fecha, HMAC, formato de PIN, límites por sesión/IP) | Codeception, sin BD | 11 pruebas OK; suite completa 45 pruebas, solo fallan `LoginTest`/`LogoutTest` (preexistentes) |
+| **Cuenta compartida, integración** (86 comprobaciones): migraciones aplicadas a una BD **temporal** clonada (ya eliminada); alumnos sin cuenta con PIN distintos y rechazo de PIN duplicado/corto; búsqueda por nombre; lista de rondas del día con todos los estados desde la cuenta compartida sin inscripciones; 403 en próxima/vencida/inactiva/inconsistente por URL y POST; PIN incorrecto/inactivo/formato inválido; general con PIN de Ana y de Beto (`id_alumno` correcto); duplicado desde dos sesiones (una sola verificación); especial inmediato y retomado (PIN de otro alumno rechazado); permisos (sesión sin PIN no ve verificaciones ajenas; admin sí); validación de día al crear/editar rondas; HMAC en la BD temporal; históricos conservados | Controladores reales invocados con sesión simulada | 86 OK, 0 fallos. Los scripts temporales se borraron; la BD de desarrollo no se modificó durante esas pruebas (las migraciones las aplicó después el responsable, §6) |
+
+> **Nada de lo anterior sustituye la prueba manual en navegador** (§3.0 guía de pruebas manuales).
 
 ---
 
 ## 3. Funcionalidades que requieren pruebas (con la aplicación real)
 
+### 3.0 Guía de pruebas manuales — cuenta compartida (sin inscribir alumnos)
+Requisito: haber aplicado `php yii migrate` (§6; ya aplicadas en desarrollo). Cuentas: administrador y la cuenta compartida de Servicio Social (rol 2). **Ya probados manualmente:** pasos 4 (ver rondas) y 5 (cuestionario general + reportes). El resto está pendiente.
+1. **Admin → Alumnos de servicio social → Nuevo**: crear dos alumnos activos (nombre, apellidos, matrícula, PIN de 6 dígitos distinto). No hay selector de cuenta. Anotar ambos PIN (usar *Generar PIN* si se prefiere).
+2. **Admin → Turnos de servicio social**: crear un horario del **día de hoy** que cubra la hora actual (ej. hoy 00:00–23:59) **sin inscribir a nadie**. Crear otro horario activo más tarde (para «Próxima») y uno inactivo.
+3. **Admin → Rondas programadas → Nueva**: programar varias rondas de hoy (sanitarios distintos) con esos horarios. Probar que una fecha que no corresponde al día del horario se rechaza.
+4. **Cerrar sesión y entrar con la cuenta compartida (rol 2)** → *Rondas del día*: deben verse todas, con estado y motivo (Disponible, Próxima, Horario inactivo; «Vencida» con un horario ya terminado). «Revisar» solo aparece en las disponibles. Probar pegar a mano `?r=verificaciones/create&id_ronda=N` de una ronda no disponible → 403.
+5. Abrir una ronda **Disponible** → completar el cuestionario general → PIN del alumno 1 → guardar. Comprobar el reporte generado (si aplica).
+6. En otra ronda: PIN del alumno 2; marcar respuestas que exijan daños especiales → debe continuar al cuestionario especial sin pedir PIN otra vez; terminarlo.
+7. Repetir con un especial **sin terminar**, cerrar el navegador, volver a entrar con la cuenta compartida: la ronda aparece «En curso»; al abrir el especial pide el PIN; **el PIN del otro alumno debe rechazarse**, el del responsable permite continuar.
+8. **Admin → Historial de verificaciones / detalle de cada alumno**: cada verificación aparece con su alumno; el panel de rondas muestra los especiales pendientes con responsable.
+9. Una ronda completada no se puede repetir (abrirla otra vez redirige; reenviar el formulario no crea otra).
+10. **Concurrencia**: dos dispositivos con la cuenta compartida abren la **misma** ronda; guardar en ambos; debe existir una sola verificación y el segundo recibe aviso.
+11. **Restricciones**: PIN incorrecto (mensaje genérico), PIN de alumno inactivo (mismo mensaje), 5 fallos seguidos en un dispositivo bloquean solo ese dispositivo ~10 min; la cuenta compartida no ve verificaciones de otras sesiones ni puede entrar a alumnos/rondas (admin); Intendencia y Recursos Materiales conservan sus permisos.
+
+### 3.1 Lista general
 Prioridad alta, en este orden:
 
 1. **Cuestionario especial** (`verificaciones/especial`): flujo completo general → especial; que la ronda quede *Completada* solo al terminar el especial; reanudar un especial pendiente; que el cuestionario general no se duplique (índice único por ronda).
@@ -78,12 +119,14 @@ Prioridad alta, en este orden:
 
 ### 4.1 Errores confirmados
 - **`LoginTest` y `LogoutTest` fallan** (`tests/Unit`): `Attempt to read property "id" on null` en `views/layouts/partials/_sidebar.php:141` (`Yii::$app->controller->id`); en esas pruebas no hay controlador activo. Existían antes de esta etapa; el resto de la suite pasa.
-- **Datos de prueba inconsistentes** (no eliminados): dos rondas del 2026-12-01 pertenecen a un horario de *miércoles* (01/12 fue martes), y los horarios actuales están a las 00:05–00:50. `RondasProgramadasController::actionCreate` valida que el día de la semana coincida con el turno, pero **`actionUpdate` no lo valida**, así que se puede editar una ronda a una fecha incompatible.
+- **Datos de prueba inconsistentes** (no eliminados): dos rondas del 2026-12-01 pertenecen a un horario de *miércoles* (01/12 fue martes), y los horarios actuales están a las 00:05–00:50. Esas rondas se mostrarán como «No disponible»/«Vencida». `RondasProgramadasController::actionUpdate` **ya valida** el día (2026-12-03); las rondas antiguas no se modificaron.
 - **`confirm()`/`alert()` nativos restantes** (aprox., confirmar con grep `confirm(|alert(`): `views/preguntas-verificacion/{editor,form,_form}.php`, `views/verificaciones/{especial,create}.php`, `views/movimientos-inventario/create-salida.php` y el editor *legacy* `views/evaluaciones-satisfaccion/editar-pregunta.php`. Se dejaron a propósito en los cuestionarios (restricción de la etapa); migrar a `SanitecModal.avisar`/`data-confirm`.
-- **PIN en texto plano**: `alumnos_servicio_social.pin` se guarda y compara sin hash (`LimiteIntentosPin::verificar` usa `hash_equals` sobre el valor en claro; `findByPin` consulta por valor). Ver §5.
+- **PIN en texto plano (sigue sin resolverse)**: `alumnos_servicio_social.pin` conserva el PIN en claro hasta activar el HMAC (§5.1). El código ya busca por hash cuando todos los PIN lo tienen.
 
 ### 4.2 Limitaciones conocidas
-- **Horarios inactivos**: desactivar un horario **no** oculta ni bloquea sus rondas pendientes/futuras; siguen visibles y verificables para los alumnos inscritos (`RondasProgramadasController::actionIndex`, `VerificacionesController::rondaAutorizada` no consultan `horarios_servicio_social.estado`). El tablero del alumno sí oculta el horario inactivo en «Mis horarios». Decisión pendiente: ¿bloquear o cancelar rondas futuras al desactivar?
+- **Horarios inactivos** (actualizado 2026-12-03): las rondas de un horario inactivo **siguen visibles** pero con estado «Horario inactivo» y **no pueden iniciarse** (interfaz y servidor, `EstadoRonda`). Un especial pendiente sí puede retomarse. Desactivar un horario no cancela ni borra rondas.
+- **Cuenta compartida — limitaciones**: la tolerancia (15 min) depende de la sesión del servidor que abrió el cuestionario; no hay bloqueo temporal mientras se llena el general (dos alumnos pueden llenar la misma ronda a la vez; solo se guarda la primera, la otra recibe aviso). Una ronda abandonada simplemente vence. Los límites de PIN usan la caché de archivos (se pierden al limpiarla). La autorización de la cuenta compartida vive en la sesión: al cerrar sesión pierde el acceso a verificaciones propias (el admin las sigue viendo). El perfil del alumno ya no muestra turnos inscritos ni «Inscribir ahora».
+- **Formularios de alumnos antes de migrar**: sin `m261203_000001` los campos nombre/apellidos no existen en BD; aplicar las migraciones antes de registrar alumnos.
 - **Inscripciones duplicadas**: la regla única es (alumno, horario, fecha_inicio); un alumno puede quedar inscrito dos veces al mismo horario con fechas distintas (no rompe nada; sí confunde conteos).
 - **Historial de alumnos**: `AlumnosServicioSocialController::actionDelete` intenta borrar y captura `IntegrityException`. La protección depende de las llaves foráneas (`verificaciones.id_alumno`). **No se verificó** el efecto real (RESTRICT vs. CASCADE) ni se impide el borrado de alumnos con historial desde la lógica de la aplicación; recomendado: impedirlo explícitamente y ofrecer solo «Inactivar».
 - **Límites de encuestas por IP compartida**: 3 envíos por IP+sanitario cada 10 min y 30 por hora por IP (`AbusoEncuesta`). En WiFi institucional con NAT puede bloquear a usuarios legítimos. Los contadores usan la caché de archivos (`runtime/cache`) y se pierden al limpiarla; no hay límite global por sanitario.
@@ -94,13 +137,17 @@ Prioridad alta, en este orden:
 - Etapas del cuestionario general: el auto-marcado de la pregunta de control cuando una respuesta exige daños especiales es lógica previa y se conservó.
 - La paginación muestra máximo 5 botones numerados.
 
-### 4.3 Revisión pendiente: fecha y hora en el detalle de verificaciones
-`views/verificaciones/view.php:35` muestra `fecha_hora_inicio` con `asDatetime(…, 'php:d/m/Y H:i')`. `ProcesoVerificacion` guarda `date('Y-m-d H:i:s')` (zona `America/Matamoros`) y, al guardar el general, `fecha_hora_inicio` y `fecha_hora_fin` reciben el mismo instante. Se reportó una discrepancia de fecha/hora, **no diagnosticada**. Revisar: zona horaria del servidor MariaDB vs. PHP, `formatter->timeZone/defaultTimeZone`, y si debe mostrarse también `fecha_hora_fin`/`fecha_hora_fin_especial`.
+### 4.3 Revisión pendiente: posible inconsistencia de seis horas en fechas y horas
+Se reportó una posible diferencia de **6 horas** en las fechas de los reportes (y antes, una discrepancia en el detalle de verificaciones). **No está diagnosticada ni corregida.** Observaciones (solo lectura, 2026-12-03 ~00:59):
+- Lo **almacenado** en BD es hora local: p. ej. los reportes 2 a 7 tienen `fecha_hora_reporte = 2026-12-03 00:50:01` y PHP (`America/Matamoros`) marcaba `00:58`; MariaDB `NOW()` también coincide (`@@system_time_zone = America/Chicago`, `time_zone = SYSTEM`). Por tanto, el guardado no parece desplazado.
+- `UTC_TIMESTAMP()` era `06:58`, es decir, **exactamente 6 h de diferencia con UTC**: el síntoma sugiere que alguna pantalla o conversión muestra/compara en UTC. No se encontró `gmdate`/`CONVERT_TZ` en el código; `config/web.php` solo define `timeZone = America/Matamoros` (sin `formatter->timeZone`). **Qué pantalla exacta lo muestra mal queda por confirmar** (revisar el detalle de reportes, de verificaciones y `FechaEs`).
+- Riesgo de fondo: depende de que PHP y MariaDB usen la misma zona; el servidor de la compañera podría tener otra zona. Hay consultas que usan `CURDATE()` en `SitioController` (tableros) que dependen de la zona del servidor MariaDB.
+- Revisar además `views/verificaciones/view.php:35` (`asDatetime(…, 'php:d/m/Y H:i')`), que al guardar el general `fecha_hora_inicio` y `fecha_hora_fin` reciben el mismo instante, y si debe mostrarse `fecha_hora_fin`/`fecha_hora_fin_especial`.
 
 ---
 
 ## 5. Mejoras de seguridad pendientes
-1. **Hash del PIN** (`password_hash`/`password_verify`) con migración de los PIN existentes (los actuales no se pueden recuperar: forzar regeneración y mostrar una sola vez). Revisar `findByPin` (login/consulta por PIN) y la vista de detalle.
+1. **Hash del PIN — preparado pero NO activado (el almacenamiento seguro NO está resuelto mientras existan PIN en texto plano)**. Se usa HMAC-SHA256 con clave independiente `SANITEC_PIN_KEY` (≥ 32 caracteres, **fuera del repositorio**, igual en servidor web y consola; nunca generada por el código). Para activarlo, en este orden: (a) ~~aplicar `m261203_000002_pin_hmac`~~ **ya aplicada en desarrollo** (2026-12-03 00:36; `pin_hash` + índice único; 0 alumnos con hash); (b) definir `SANITEC_PIN_KEY` en el servidor web y en la consola; (c) `php yii pin/estado` (verifica clave y conteos); (d) con respaldo previo, `php yii pin/hash` (calcula el hash de los PIN existentes); (e) `php yii pin/estado` debe indicar que todos tienen hash — desde ese momento la búsqueda usa solo el hash; (f) tras verificar el flujo, **en una migración futura** eliminar/anular la columna `pin` (no se eliminó). Mientras tanto, perder la clave impide identificar alumnos con hash; guardar la clave en un gestor seguro.
 2. **Permisos por rol**: existe `models/AccesoRol.php` y todos los controladores tienen `AccessControl`, pero **no hay una matriz de pruebas**. Verificar acción por acción (especialmente `Reportes*`, `Evidencias`, `Verificaciones`, `RondasProgramadas::index` para rol 2, almacén/inventario).
 3. **Protección del historial de alumnos** (ver §4.2) y de horarios/rondas con datos históricos a nivel de aplicación, no solo por llaves foráneas.
 4. **Encuesta pública**: valorar CAPTCHA/Turnstile si hay abuso real, límite global por sanitario, almacenamiento de contadores fuera de la caché de archivos y registro de intentos rechazados.
@@ -113,9 +160,16 @@ Prioridad alta, en este orden:
 
 ## 6. Migraciones y orden de aplicación
 
-**Verificado el 2026-12-02 con `php yii migrate/new`:** «No new migrations found. Your system is up-to-date.» (`php yii migrate/history` confirma las cuatro aplicadas en la BD de desarrollo).
+**Estado real (2026-12-03, `php yii migrate/new` → «No new migrations found» y `migrate/history`):** las **dos migraciones nuevas ya están aplicadas en la BD de desarrollo** (ambas el 2026-12-03 00:36:03). Orden de aplicación completo para otro entorno (Yii las ordena por nombre al ejecutar `php yii migrate`): las 4 migraciones de la etapa anterior (tabla de abajo) y después estas dos, **en este orden**:
 
-Las cuatro migraciones de esta etapa **no están en git todavía** (archivos nuevos). Deben incluirse en el commit y aplicarse en un entorno nuevo **en este orden** (Yii las ordena por nombre al ejecutar `php yii migrate`):
+| # | Migración | Qué hace | Estado en desarrollo |
+|---|---|---|---|
+| 5 | `m261203_000001_alumnos_sin_cuenta` | `alumnos_servicio_social.id_usuario` → NULL (recrea la FK `fk_alumnos_usuarios`, conserva UNIQUE); agrega `nombre` y `apellidos`; los rellena desde el usuario vinculado. Su `down` se niega si hay alumnos sin cuenta | **Aplicada** (2026-12-03 00:36:03) |
+| 6 | `m261203_000002_pin_hmac` | Agrega `pin_hash char(64)` + índice único `uk_alumnos_pin_hash`. No calcula hashes ni elimina el PIN | **Aplicada** (2026-12-03 00:36:03). **El HMAC no está activado**: 0 alumnos con hash, falta `SANITEC_PIN_KEY` y `php yii pin/hash` (§5.1) |
+
+Ambas se probaron antes sobre una BD temporal clonada (ver §2). Los archivos de las migraciones **aún no están en git** (se incluyen en el commit). Los comandos `php yii pin/*` y la activación del HMAC se describen en §5.1.
+
+**Las cuatro migraciones de la etapa anterior** (aplicadas, verificado el 2026-12-02; ya están en el commit `0951681`):
 
 | # | Migración | Aplicada en la BD de desarrollo |
 |---|---|---|
@@ -137,12 +191,15 @@ Notas:
 ---
 
 ## 7. Recomendaciones para continuar
-1. Ejecutar la lista de §3 con un usuario por rol (las cuatro migraciones ya están aplicadas en desarrollo; en otro entorno, aplicarlas en el orden de §6).
-2. Corregir primero los puntos de §4.1 de menor esfuerzo: validar día/semana en `RondasProgramadas::actionUpdate`, arreglar `LoginTest`/`LogoutTest` (definir un controlador en el entorno de prueba o proteger `_sidebar.php`).
-3. Resolver el hash del PIN antes de producción (§5.1).
-4. Decidir la política de horarios inactivos y de eliminación de alumnos (§4.2) y reflejarla en reglas y pruebas.
-5. Añadir pruebas automáticas: reglas de condiciones del cuestionario especial, deduplicación de reportes, permisos por rol (Functional/Cest) y migraciones sobre una BD temporal.
-6. Unificar los `confirm()/alert()` restantes con `SanitecModal` cuando se levante la restricción sobre los cuestionarios.
-7. Mantener la convención de archivos: UTF-8 sin BOM y finales de línea **CRLF** (el repositorio los usa); `git diff --check` antes de cada commit.
-8. Limpiar datos de prueba (rondas del 01/12, horarios a las 00:05) **manualmente y con respaldo**, no por migración.
-9. Evitar `php yii migrate` en producción sin respaldo previo.
+1. En otro entorno: `php yii migrate/new` y luego `php yii migrate` (§6, 6 migraciones en orden). Después ejecutar lo que falta de la guía de §3.0 con la cuenta compartida (pasos 6 a 11) y la lista de §3.1 con un usuario por rol.
+2. Activar el HMAC del PIN siguiendo §5.1 y, una vez verificado, retirar el PIN en texto plano en una migración posterior.
+3. Diagnosticar y corregir la posible diferencia de 6 horas en fechas/horas (§4.3).
+4. Corregir `LoginTest`/`LogoutTest` (definir un controlador en el entorno de prueba o proteger `_sidebar.php`).
+5. Decidir si se eliminan las pantallas `alumno-horarios-ss` cuando ya no se necesiten.
+6. **Credenciales de Intendencia (fuera de esta etapa):** diseñar el endpoint de lectura (identificador de credencial + sanitario, autenticación del lector), que abra/cierre `servicios`, pase a «En atención» los reportes pendientes de Intendencia del sanitario y escriba `atenciones_reportes`/`historial_reportes`; probar en BD temporal. No borrar esas tablas.
+7. Decidir la política de eliminación de alumnos (§4.2) y reflejarla en reglas y pruebas.
+8. Añadir pruebas automáticas: reglas de condiciones del cuestionario especial, deduplicación de reportes, permisos por rol (Functional/Cest) y migraciones sobre una BD temporal.
+9. Unificar los `confirm()/alert()` restantes con `SanitecModal` cuando se levante la restricción sobre los cuestionarios.
+10. Mantener la convención de archivos: UTF-8 sin BOM y finales de línea **CRLF**; `git diff --check` antes de cada commit.
+11. Limpiar datos de prueba (rondas del 01/12, horarios a las 00:05, alumnos y reportes de prueba) **manualmente y con respaldo**, no por migración.
+12. Evitar `php yii migrate` en producción sin respaldo previo.

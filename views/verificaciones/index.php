@@ -25,19 +25,11 @@ $this->params['breadcrumbs'][] = $this->title;
         </div>
     </header>
 
-    <?php if ($alumno === null && empty($esAdmin)): ?>
-        <div class="admin-alert admin-alert-warning">
-            <i class="bi bi-exclamation-triangle-fill"></i>
-            <div>
-                <strong>Tu cuenta no está vinculada a un registro de alumno.</strong>
-                Contacta al administrador para que complete tu registro con matrícula y PIN.
-            </div>
-        </div>
-    <?php elseif (empty($verificaciones)): ?>
+    <?php if (empty($verificaciones)): ?>
         <div class="admin-card">
             <div class="admin-empty-state">
                 <i class="bi bi-clipboard" aria-hidden="true"></i>
-                <span>Aún no has registrado verificaciones.</span>
+                <span><?= empty($esAdmin) ? 'Aún no hay verificaciones registradas en esta sesión.' : 'Aún no hay verificaciones registradas.' ?></span>
                 <?= Html::a(
                     'Ir a rondas del día',
                     ['/rondas-programadas/index'],
@@ -60,6 +52,12 @@ $this->params['breadcrumbs'][] = $this->title;
                         'label' => 'Inicio',
                         'value' => function ($m) {
                             return Yii::$app->formatter->asDatetime($m->fecha_hora_inicio, 'php:d/m/Y H:i');
+                        },
+                    ],
+                    [
+                        'label' => 'Alumno',
+                        'value' => function ($m) {
+                            return $m->alumno ? $m->alumno->getNombreCompleto() : '—';
                         },
                     ],
                     [

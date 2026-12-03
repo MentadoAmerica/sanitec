@@ -16,7 +16,7 @@ $alumnos = AlumnosServicioSocial::find()
 
 $opcionesAlumnos = [];
 foreach ($alumnos as $a) {
-    $nombre = $a->usuario ? $a->usuario->getNombreCompleto() : 'Alumno #' . $a->id_alumno;
+    $nombre = $a->getNombreCompleto();
     $opcionesAlumnos[$a->id_alumno] = $nombre . ($a->matricula ? ' · ' . $a->matricula : '');
 }
 

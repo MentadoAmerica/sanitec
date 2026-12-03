@@ -60,16 +60,6 @@ class AlumnosServicioSocialController extends Controller
     {
         $model = $this->findModel($id_alumno);
 
-        $turnos = Yii::$app->db->createCommand(
-            'SELECT ahs.*, hss.nombre_turno, hss.dia_semana, hss.hora_inicio, hss.hora_fin
-             FROM {{%alumno_horarios_ss}} ahs
-             INNER JOIN {{%horarios_servicio_social}} hss
-                 ON hss.id_horario_ss = ahs.id_horario_ss
-             WHERE ahs.id_alumno = :id AND ahs.estado = 1
-             ORDER BY hss.dia_semana ASC, hss.hora_inicio ASC',
-            [':id' => $id_alumno]
-        )->queryAll();
-
         $verificaciones = (int) Yii::$app->db->createCommand(
             'SELECT COUNT(*) FROM {{%verificaciones}} WHERE id_alumno = :id',
             [':id' => $id_alumno]
@@ -77,7 +67,6 @@ class AlumnosServicioSocialController extends Controller
 
         return $this->render('view', [
             'model' => $model,
-            'turnos' => $turnos,
             'verificaciones' => $verificaciones,
         ]);
     }
@@ -86,14 +75,6 @@ class AlumnosServicioSocialController extends Controller
     {
         $model = new AlumnosServicioSocial();
         $model->estado = 1;
-
-        // si vienes del flujo de usuarios, precargar el id_usuario
-        if ($this->request->isGet) {
-            $idUsuario = $this->request->get('id_usuario');
-            if (!empty($idUsuario)) {
-                $model->id_usuario = (int) $idUsuario;
-            }
-        }
 
         if ($this->request->isPost && $model->load($this->request->post())) {
             if ($this->guardarAlumno($model)) {
@@ -129,7 +110,7 @@ class AlumnosServicioSocialController extends Controller
         $model->pin = '';
         $model->regenerarPin = true;
 
-        if ($this->guardarAlumno($model, ['pin']) && $model->pinGenerado !== null) {
+        if ($this->guardarAlumno($model, $model->atributosPin()) && $model->pinGenerado !== null) {
             Yii::$app->session->setFlash('pinNuevo', $model->pinGenerado);
         } else {
             Yii::$app->session->setFlash('error', 'No se pudo generar el PIN. Inténtalo de nuevo.');

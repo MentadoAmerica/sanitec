@@ -90,15 +90,14 @@ class SolicitudesAbastecimientoController extends Controller
         if (
             $rol === 2
             && (
-                (int) $reporte->id_usuario_reporta !== (int) $identity->getId()
+                !\app\models\AccesoRol::puedeVerReporte($reporte)
                 || $reporte->id_verificacion === null
             )
         ) {
-            throw new ForbiddenHttpException('Solo puedes solicitar insumos para un reporte propio vinculado a una verificación.');
+            throw new ForbiddenHttpException('Solo puedes solicitar insumos para un reporte de las verificaciones de tu sesión.');
         }
         if ($rol === 2 && Verificaciones::find()->where([
             'id_verificacion' => $reporte->id_verificacion,
-            'id_alumno' => $this->getAlumnoId(),
         ])->andWhere(['IS NOT', 'fecha_hora_fin', null])->exists() === false) {
             throw new ForbiddenHttpException('La verificación vinculada al reporte debe estar finalizada.');
         }
@@ -156,15 +155,6 @@ class SolicitudesAbastecimientoController extends Controller
             throw new NotFoundHttpException('La solicitud de insumos no existe.');
         }
         return $model;
-    }
-
-    private function getAlumnoId(): int
-    {
-        return (int) Yii::$app->db->createCommand(
-            'SELECT id_alumno FROM {{%alumnos_servicio_social}}
-             WHERE id_usuario = :id_usuario AND estado = 1',
-            [':id_usuario' => $this->getIdentity()->getId()]
-        )->queryScalar();
     }
 
     private function getIdentity(): User

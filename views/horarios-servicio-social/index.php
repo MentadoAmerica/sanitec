@@ -32,11 +32,6 @@ $ordenDia = ['Lunes' => 1, 'Martes' => 2, 'Miércoles' => 3, 'Jueves' => 4, 'Vie
         <h2 class="admin-subtitle">Horarios de Servicio Social</h2>
         <div class="admin-page-actions">
             <?= Html::a(
-                '<i class="bi bi-person-plus me-2"></i>Asignar alumnos',
-                ['/alumno-horarios-ss/create', 'volver' => 'horario'],
-                ['class' => 'btn-secondary-admin', 'encode' => false]
-            ) ?>
-            <?= Html::a(
                 '<i class="bi bi-plus-lg me-2"></i>Nuevo horario',
                 ['create'],
                 ['class' => 'btn-primary-admin', 'encode' => false]
@@ -86,7 +81,7 @@ $ordenDia = ['Lunes' => 1, 'Martes' => 2, 'Miércoles' => 3, 'Jueves' => 4, 'Vie
                                     <th style="width:120px;">Inicio</th>
                                     <th style="width:120px;">Término</th>
                                     <th>Duración</th>
-                                    <th style="width:120px;">Alumnos</th>
+                                    <th style="width:120px;">Rondas</th>
                                     <th style="width:100px;">Estado</th>
                                     <th style="width:300px;text-align:right;">Acciones</th>
                                 </tr>
@@ -121,8 +116,8 @@ $ordenDia = ['Lunes' => 1, 'Martes' => 2, 'Miércoles' => 3, 'Jueves' => 4, 'Vie
                                         <td class="text-muted"><?= Html::encode($duracion) ?></td>
                                         <td>
                                             <?= Html::a(
-                                                $nAlumnos > 0 ? $nAlumnos . ' inscrito(s)' : 'Ninguno',
-                                                ['asignaciones', 'id_horario_ss' => $idH],
+                                                $totalRondas > 0 ? $totalRondas . ' ronda(s)' : 'Sin rondas',
+                                                ['asignaciones', 'id_horario_ss' => $idH, '#' => 'rondas'],
                                                 ['class' => 'admin-text-link']
                                             ) ?>
                                         </td>
@@ -134,13 +129,6 @@ $ordenDia = ['Lunes' => 1, 'Martes' => 2, 'Miércoles' => 3, 'Jueves' => 4, 'Vie
                                             <?php endif; ?>
                                         </td>
                                         <td class="text-end">
-                                            <?php if ($h->estado): ?>
-                                                <?= Html::a(
-                                                    'Asignar',
-                                                    ['/alumno-horarios-ss/create', 'id_horario_ss' => $idH, 'volver' => 'horario'],
-                                                    ['class' => 'btn-action-view', 'title' => 'Asignar alumnos a este horario']
-                                                ) ?>
-                                            <?php endif; ?>
                                             <?= Html::a(
                                                 'Editar',
                                                 ['update', 'id_horario_ss' => $h->id_horario_ss],
@@ -155,7 +143,7 @@ $ordenDia = ['Lunes' => 1, 'Martes' => 2, 'Miércoles' => 3, 'Jueves' => 4, 'Vie
                                                 $mensaje .= '. Para conservar el historial no se puede eliminar.';
                                                 if ($h->estado) {
                                                     $mensaje .= ' Si lo desactivas no se borra ninguna ronda, verificación ni reporte'
-                                                        . ($rondasProximas > 0 ? ', y las rondas pendientes o futuras seguirán disponibles para los alumnos inscritos.' : '.');
+                                                        . ($rondasProximas > 0 ? ', y sus rondas pendientes o futuras seguirán visibles pero no podrán iniciarse mientras esté inactivo.' : '.');
                                                 }
                                                 ?>
                                                 <?= Html::a(

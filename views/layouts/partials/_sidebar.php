@@ -51,10 +51,10 @@ if (Yii::$app->user->isGuest) {
             'label' => 'Servicio Social',
             'icon' => 'bi-mortarboard',
             'children' => [
-                ['label' => 'Turnos de servicio social', 'url' => ['/horarios-servicio-social/index'], 'icon' => 'bi-calendar-week'],
-                ['label' => 'Inscripción a turnos', 'url' => ['/alumno-horarios-ss/index'], 'icon' => 'bi-person-check'],
+                ['label' => 'Turnos de Servicio Social', 'url' => ['/horarios-servicio-social/index'], 'icon' => 'bi-calendar-week'],
+                ['label' => 'Rondas del día', 'url' => ['/rondas-programadas/index'], 'icon' => 'bi-list-check'],
                 ['label' => 'Programar rondas', 'url' => ['/rondas-programadas/create'], 'icon' => 'bi-signpost-split'],
-                ['label' => 'Alumnos de servicio social', 'url' => ['/alumnos-servicio-social/index'], 'icon' => 'bi-people'],
+                ['label' => 'Alumnos de Servicio Social', 'url' => ['/alumnos-servicio-social/index'], 'icon' => 'bi-people'],
             ],
         ],
         [

@@ -32,9 +32,11 @@ final class ProcesoVerificacion
     /** @var array<int, array{dano: array, tipo: TiposDano, tipoReporte: TiposReporte, foto: ?UploadedFile, validacion: ?array}> */
     private array $danosHeredados = [];
 
+    /** Alumno identificado por su PIN (se asigna en validar()). */
+    private ?AlumnosServicioSocial $alumno = null;
+
     public function __construct(
         private readonly RondasProgramadas $ronda,
-        private readonly AlumnosServicioSocial $alumno,
         private readonly int $idUsuario,
     ) {
         $this->configurable = Esquema::flujoEspecial();
@@ -140,15 +142,23 @@ final class ProcesoVerificacion
 
         // el PIN se valida al final para no consumir intentos con formularios incompletos
         if ($errores === []) {
-            $errorPin = LimiteIntentosPin::verificar($this->alumno, $pin, $this->idUsuario);
-            if ($errorPin !== null) {
-                $errores[] = ['tipo' => 'pin', 'mensaje' => $errorPin];
+            $identificacion = LimiteIntentosPin::identificar($pin, $this->idUsuario);
+            if ($identificacion['error'] !== null) {
+                $errores[] = ['tipo' => 'pin', 'mensaje' => $identificacion['error']];
+            } else {
+                $this->alumno = $identificacion['alumno'];
             }
-        } elseif (LimiteIntentosPin::segundosBloqueo($this->idUsuario) > 0) {
-            $errores[] = ['tipo' => 'pin', 'mensaje' => LimiteIntentosPin::verificar($this->alumno, $pin, $this->idUsuario)];
+        } elseif (($bloqueo = LimiteIntentosPin::mensajeBloqueo($this->idUsuario)) !== null) {
+            $errores[] = ['tipo' => 'pin', 'mensaje' => $bloqueo];
         }
 
         return $errores;
+    }
+
+    /** Alumno responsable identificado por su PIN (disponible tras validar() sin errores). */
+    public function alumno(): ?AlumnosServicioSocial
+    {
+        return $this->alumno;
     }
 
     /**
@@ -158,6 +168,9 @@ final class ProcesoVerificacion
      */
     public function guardar(string $observaciones): Verificaciones
     {
+        if ($this->alumno === null) {
+            throw new \LogicException('La verificación requiere un alumno identificado por PIN.');
+        }
         $db = Yii::$app->db;
         $transaccion = $db->beginTransaction();
         try {

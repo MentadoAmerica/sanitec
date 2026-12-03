@@ -19,6 +19,7 @@ class AlumnosServicioSocialSearch extends AlumnosServicioSocial
         return [
             [['id_alumno', 'id_usuario', 'estado'], 'integer'],
             [['matricula'], 'safe'],
+            ...(\app\models\Esquema::tieneColumna('alumnos_servicio_social', 'nombre') ? [[['nombre', 'apellidos'], 'safe']] : []),
         ];
     }
 
@@ -65,6 +66,14 @@ class AlumnosServicioSocialSearch extends AlumnosServicioSocial
         ]);
 
         $query->andFilterWhere(['like', 'matricula', $this->matricula]);
+        if (\app\models\Esquema::tieneColumna('alumnos_servicio_social', 'nombre') && trim((string) $this->nombre) !== '') {
+            $texto = trim((string) $this->nombre);
+            $query->andWhere(['or',
+                ['like', 'nombre', $texto],
+                ['like', 'apellidos', $texto],
+                ['like', new \yii\db\Expression("CONCAT_WS(' ', nombre, apellidos)"), $texto],
+            ]);
+        }
 
         return $dataProvider;
     }

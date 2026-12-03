@@ -72,7 +72,7 @@ class ReportesController extends Controller
         $identity = $this->getIdentity();
         $esServicioSocial = (int) $identity->id_rol === 2;
         if ($esServicioSocial) {
-            $dataProvider->query->andWhere(['id_usuario_reporta' => $identity->getId()]);
+            $dataProvider->query->andWhere(AccesoRol::condicionReportesSesion());
         }
         $areaVisible = AccesoRol::areaReportesVisible();
         if ($areaVisible !== null) {
@@ -91,7 +91,7 @@ class ReportesController extends Controller
 
         $queryConteos = Reportes::find();
         if ($esServicioSocial) {
-            $queryConteos->andWhere(['id_usuario_reporta' => $identity->getId()]);
+            $queryConteos->andWhere(AccesoRol::condicionReportesSesion());
         }
         if ($areaVisible !== null) {
             $queryConteos->andWhere(['area_responsable' => $areaVisible]);
@@ -151,16 +151,11 @@ class ReportesController extends Controller
                 'id_verificacion' => $idVerificacion,
             ]);
             if ($esServicioSocial) {
-                $alumno = \app\models\AlumnosServicioSocial::findOne([
-                    'id_usuario' => $identity->getId(),
-                    'estado' => 1,
-                ]);
-                if ($alumno === null) {
-                    throw new ForbiddenHttpException('Tu cuenta no está vinculada a un alumno activo de servicio social.');
+                // la cuenta compartida solo genera reportes desde verificaciones registradas o retomadas con PIN en su sesión
+                if (!AccesoRol::recordado('verificaciones', (int) $idVerificacion)) {
+                    throw new ForbiddenHttpException('Solo puedes generar reportes desde las verificaciones de tu sesión.');
                 }
-                $queryVerificacion->andWhere([
-                    'id_alumno' => $alumno->id_alumno,
-                ])->andWhere(['IS NOT', 'fecha_hora_fin', null]);
+                $queryVerificacion->andWhere(['IS NOT', 'fecha_hora_fin', null]);
             }
             $verificacion = $queryVerificacion->one();
             if ($verificacion === null) {
@@ -192,6 +187,9 @@ class ReportesController extends Controller
 
             if ($model->save()) {
                 $this->registrarHistorial($model->id_reporte, null, 'Pendiente', 'reporte creado');
+                if ($esServicioSocial) {
+                    AccesoRol::recordar('reportes', (int) $model->id_reporte);
+                }
                 Yii::$app->session->setFlash('success', 'Reporte registrado correctamente.');
                 return $this->redirect(['view', 'id_reporte' => $model->id_reporte]);
             }
@@ -289,7 +287,7 @@ class ReportesController extends Controller
         $query = Reportes::find()->where(['id_reporte' => $id_reporte]);
         $identity = $this->getIdentity();
         if ((int) $identity->id_rol === 2) {
-            $query->andWhere(['id_usuario_reporta' => $identity->getId()]);
+            $query->andWhere(AccesoRol::condicionReportesSesion());
         }
         $areaVisible = AccesoRol::areaReportesVisible();
         if ($areaVisible !== null) {

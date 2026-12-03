@@ -22,7 +22,7 @@ $alumnos = AlumnosServicioSocial::find()
 
 $opcionesAlumnos = [];
 foreach ($alumnos as $a) {
-    $nombre = $a->usuario ? $a->usuario->getNombreCompleto() : 'Alumno #' . $a->id_alumno;
+    $nombre = $a->getNombreCompleto();
     $opcionesAlumnos[$a->id_alumno] = $nombre . ($a->matricula ? ' · ' . $a->matricula : '');
 }
 
@@ -82,9 +82,7 @@ foreach ($turnos as $t) {
                         if (!$m->alumno) {
                             return '—';
                         }
-                        $nombre = $m->alumno->usuario
-                            ? $m->alumno->usuario->getNombreCompleto()
-                            : 'Alumno #' . $m->alumno->id_alumno;
+                        $nombre = $m->alumno->getNombreCompleto();
                         $matricula = $m->alumno->matricula
                             ? '<br><small class="text-muted">' . Html::encode($m->alumno->matricula) . '</small>'
                             : '';

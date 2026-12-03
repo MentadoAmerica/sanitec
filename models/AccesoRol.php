@@ -61,18 +61,47 @@ final class AccesoRol
     }
 
     /**
-     * Alumno de servicio social activo vinculado al usuario autenticado.
+     * La cuenta compartida de Servicio Social no identifica a un alumno: el alumno responsable se determina por su PIN
+     * al guardar la verificación. Para no dar acceso general al historial, la sesión recuerda únicamente los registros
+     * que ella misma generó o retomó con PIN (ids, nunca el PIN).
      */
-    public static function alumnoActual(): ?AlumnosServicioSocial
+    private const SESION_PREFIJO = 'ss_';
+    private const SESION_MAXIMO = 50;
+
+    public static function recordar(string $tipo, int $id): void
     {
-        if (Yii::$app->user->isGuest) {
-            return null;
+        $session = Yii::$app->session;
+        $ids = array_values(array_filter((array) $session->get(self::SESION_PREFIJO . $tipo, []), static fn ($v) => (int) $v !== $id));
+        $ids[] = $id;
+        $session->set(self::SESION_PREFIJO . $tipo, array_slice($ids, -self::SESION_MAXIMO));
+    }
+
+    public static function recordado(string $tipo, int $id): bool
+    {
+        return in_array($id, array_map('intval', (array) Yii::$app->session->get(self::SESION_PREFIJO . $tipo, [])), true);
+    }
+
+    /** @return int[] */
+    public static function idsRecordados(string $tipo): array
+    {
+        return array_map('intval', (array) Yii::$app->session->get(self::SESION_PREFIJO . $tipo, []));
+    }
+
+    /**
+     * Condición de consulta con los reportes que la sesión puede ver (los de sus verificaciones o los que creó).
+     *
+     * @return array|string condición para where()/andWhere()
+     */
+    public static function condicionReportesSesion(string $alias = ''): array|string
+    {
+        $p = $alias === '' ? '' : $alias . '.';
+        $reportes = self::idsRecordados('reportes');
+        $verificaciones = self::idsRecordados('verificaciones');
+        if ($reportes === [] && $verificaciones === []) {
+            return '0=1';
         }
 
-        return AlumnosServicioSocial::findOne([
-            'id_usuario' => (int) Yii::$app->user->id,
-            'estado' => 1,
-        ]);
+        return ['or', [$p . 'id_reporte' => $reportes ?: [0]], [$p . 'id_verificacion' => $verificaciones ?: [0]]];
     }
 
     /** Área visible para el rol actual en reportes (null = todas). */
@@ -88,7 +117,8 @@ final class AccesoRol
             return true;
         }
         if ($rol === self::SERVICIO_SOCIAL) {
-            return (int) $reporte->id_usuario_reporta === (int) Yii::$app->user->id;
+            return self::recordado('reportes', (int) $reporte->id_reporte)
+                || ($reporte->id_verificacion !== null && self::recordado('verificaciones', (int) $reporte->id_verificacion));
         }
         if ($rol === self::OPERATIVO) {
             return ($reporte->area_responsable ?? 'intendencia') === 'intendencia';
@@ -103,29 +133,7 @@ final class AccesoRol
         if ($rol === self::ADMIN) {
             return true;
         }
-        if ($rol === self::SERVICIO_SOCIAL) {
-            $alumno = self::alumnoActual();
 
-            return $alumno !== null && (int) $alumno->id_alumno === (int) $verificacion->id_alumno;
-        }
-
-        return false;
-    }
-
-    /**
-     * Indica si el alumno tiene asignado (y vigente en la fecha de la ronda) el turno de la ronda.
-     */
-    public static function alumnoAsignadoARonda(int $idAlumno, RondasProgramadas $ronda): bool
-    {
-        return (new \yii\db\Query())
-            ->from('{{%alumno_horarios_ss}}')
-            ->where([
-                'id_alumno' => $idAlumno,
-                'id_horario_ss' => (int) $ronda->id_horario_ss,
-                'estado' => 1,
-            ])
-            ->andWhere(['<=', 'fecha_inicio', $ronda->fecha_programada])
-            ->andWhere(['or', ['fecha_fin' => null], ['>=', 'fecha_fin', $ronda->fecha_programada]])
-            ->exists();
+        return $rol === self::SERVICIO_SOCIAL && self::recordado('verificaciones', (int) $verificacion->id_verificacion);
     }
 }

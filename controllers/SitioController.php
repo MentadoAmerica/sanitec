@@ -114,59 +114,44 @@ private function getServicioSocialData(User $identity): array
 {
     $db = Yii::$app->db;
     $userId = (int) $identity->getId();
-    $alumno = AlumnosServicioSocial::findOne(['id_usuario' => $userId, 'estado' => 1]);
-    $idAlumno = $alumno === null ? 0 : (int) $alumno->id_alumno;
-    $paramsAlumno = [':id_alumno' => $idAlumno];
-    $rondasAsignadas = 'EXISTS (
-        SELECT 1
-        FROM {{%alumno_horarios_ss}} ahs
-        WHERE ahs.id_alumno = :id_alumno
-          AND ahs.id_horario_ss = rp.id_horario_ss
-          AND ahs.estado = 1
-          AND ahs.fecha_inicio <= rp.fecha_programada
-          AND (ahs.fecha_fin IS NULL OR ahs.fecha_fin >= rp.fecha_programada)
-    )';
+    $hoy = \app\models\EstadoRonda::hoy();
+    $paramsHoy = [':hoy' => $hoy];
+    $diaHoy = \app\models\EstadoRonda::diaDeFecha($hoy);
 
+    // horarios activos de hoy (la cuenta compartida no depende de inscripciones)
     $horariosAsignados = $db->createCommand(
-        'SELECT hss.nombre_turno, hss.dia_semana, hss.hora_inicio, hss.hora_fin
-         FROM {{%alumno_horarios_ss}} ahs
-         INNER JOIN {{%horarios_servicio_social}} hss ON hss.id_horario_ss = ahs.id_horario_ss
-         WHERE ahs.id_alumno = :id_alumno
-           AND ahs.estado = 1 AND hss.estado = 1
-           AND ahs.fecha_inicio <= CURDATE()
-           AND (ahs.fecha_fin IS NULL OR ahs.fecha_fin >= CURDATE())
-         ORDER BY hss.dia_semana, hss.hora_inicio',
-        $paramsAlumno
+        'SELECT nombre_turno, dia_semana, hora_inicio, hora_fin
+         FROM {{%horarios_servicio_social}}
+         WHERE estado = 1 AND dia_semana = :dia
+         ORDER BY hora_inicio',
+        [':dia' => $diaHoy]
     )->queryAll();
 
+    $sinVerificacion = 'NOT EXISTS (SELECT 1 FROM {{%verificaciones}} v WHERE v.id_ronda = rp.id_ronda)';
     $rondasPendientesHoy = (int) $db->createCommand(
         "SELECT COUNT(*) FROM {{%rondas_programadas}} rp
-         WHERE rp.fecha_programada = CURDATE()
-           AND LOWER(rp.estado) IN ('pendiente', 'programada', 'en curso')
-           AND $rondasAsignadas",
-        $paramsAlumno
+         INNER JOIN {{%horarios_servicio_social}} h ON h.id_horario_ss = rp.id_horario_ss
+         WHERE rp.fecha_programada = :hoy AND h.estado = 1 AND $sinVerificacion",
+        $paramsHoy
     )->queryScalar();
 
     $rondasCompletadasHoy = (int) $db->createCommand(
         "SELECT COUNT(*) FROM {{%rondas_programadas}} rp
-         WHERE rp.fecha_programada = CURDATE()
-           AND LOWER(rp.estado) IN ('completada', 'completado')
-           AND $rondasAsignadas",
-        $paramsAlumno
+         WHERE rp.fecha_programada = :hoy AND LOWER(rp.estado) IN ('completada', 'completado')",
+        $paramsHoy
     )->queryScalar();
 
     $rondasPendientes = $db->createCommand(
         "SELECT rp.id_ronda, rp.fecha_programada, rp.hora_programada, rp.estado,
                 s.nombre AS sanitario_nombre, e.nombre AS edificio_nombre
          FROM {{%rondas_programadas}} rp
+         INNER JOIN {{%horarios_servicio_social}} h ON h.id_horario_ss = rp.id_horario_ss
          INNER JOIN {{%sanitarios}} s ON s.id_sanitario = rp.id_sanitario
          INNER JOIN {{%edificios}} e ON e.id_edificio = s.id_edificio
-         WHERE rp.fecha_programada >= CURDATE()
-           AND LOWER(rp.estado) IN ('pendiente', 'programada', 'en curso')
-           AND $rondasAsignadas
-         ORDER BY rp.fecha_programada ASC, rp.hora_programada ASC
+         WHERE rp.fecha_programada = :hoy AND h.estado = 1 AND $sinVerificacion
+         ORDER BY h.hora_inicio ASC, rp.id_ronda ASC
          LIMIT 10",
-        $paramsAlumno
+        $paramsHoy
     )->queryAll();
 
     $reportesPendientes = (int) $db->createCommand(
@@ -183,29 +168,30 @@ private function getServicioSocialData(User $identity): array
     $reportesAtendidosHoy = (int) $db->createCommand(
         "SELECT COUNT(*) FROM {{%reportes}}
          WHERE id_usuario_reporta = :id_usuario
-           AND DATE(fecha_cierre) = CURDATE()
+           AND DATE(fecha_cierre) = :hoy
            AND LOWER(estado) IN ('atendido', 'cerrado')",
-        [':id_usuario' => $userId]
+        [':id_usuario' => $userId, ':hoy' => $hoy]
     )->queryScalar();
     $reportesGenerados = (int) $db->createCommand(
         'SELECT COUNT(*) FROM {{%reportes}} WHERE id_usuario_reporta = :id_usuario',
         [':id_usuario' => $userId]
     )->queryScalar();
 
-    $reportesActivos = $db->createCommand(
-        "SELECT r.id_reporte, r.estado, r.fecha_hora_reporte,
-                COALESCE(NULLIF(r.prioridad, ''), tr.prioridad) AS prioridad_efectiva,
-                tr.nombre AS tipo_nombre,
-                s.nombre AS sanitario_nombre, e.nombre AS edificio_nombre
-         FROM {{%reportes}} r
-         INNER JOIN {{%tipos_reporte}} tr ON tr.id_tipo_reporte = r.id_tipo_reporte
-         INNER JOIN {{%sanitarios}} s ON s.id_sanitario = r.id_sanitario
-         INNER JOIN {{%edificios}} e ON e.id_edificio = s.id_edificio
-         WHERE r.id_usuario_reporta = :id_usuario
-         ORDER BY r.fecha_hora_reporte DESC
-         LIMIT 5",
-        [':id_usuario' => $userId]
-    )->queryAll();
+    // la lista detallada solo incluye los reportes de las verificaciones de esta sesión
+    $reportesActivos = (new \yii\db\Query())
+        ->select([
+            'r.id_reporte', 'r.estado', 'r.fecha_hora_reporte',
+            'prioridad_efectiva' => 'COALESCE(NULLIF(r.prioridad, \'\'), tr.prioridad)',
+            'tr.nombre AS tipo_nombre', 's.nombre AS sanitario_nombre', 'e.nombre AS edificio_nombre',
+        ])
+        ->from(['r' => '{{%reportes}}'])
+        ->innerJoin(['tr' => '{{%tipos_reporte}}'], 'tr.id_tipo_reporte = r.id_tipo_reporte')
+        ->innerJoin(['s' => '{{%sanitarios}}'], 's.id_sanitario = r.id_sanitario')
+        ->innerJoin(['e' => '{{%edificios}}'], 'e.id_edificio = s.id_edificio')
+        ->where(\app\models\AccesoRol::condicionReportesSesion('r'))
+        ->orderBy(['r.fecha_hora_reporte' => SORT_DESC])
+        ->limit(5)
+        ->all();
 
     return [
         'nombreAlumno' => $identity->getNombreCompleto(),

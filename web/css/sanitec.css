@@ -1245,6 +1245,62 @@ body.sidebar-collapsed .sanitec-main {
     }
 }
 
+/* notificaciones flotantes (mensajes flash de éxito) */
+
+.sanitec-toast-container {
+    position: fixed;
+    top: calc(var(--sanitec-header-h) + 12px);
+    right: 16px;
+    z-index: 1090;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(360px, calc(100vw - 32px));
+    pointer-events: none;
+}
+
+.sanitec-toast {
+    pointer-events: auto;
+    width: 100%;
+    background-color: #fffaf8;
+    border: 1px solid #ead7d2;
+    border-left: 4px solid var(--sanitec-vino);
+    border-radius: 8px;
+    box-shadow: 0 6px 18px rgba(90, 21, 34, .14);
+    color: #3b2a2e;
+    font-size: .9rem;
+    transition: opacity .25s ease;
+}
+
+.sanitec-toast:not(.show) {
+    display: block;
+    opacity: 0;
+}
+
+.sanitec-toast-icon {
+    color: var(--sanitec-vino);
+    font-size: 1.1rem;
+    padding: 10px 0 0 12px;
+}
+
+.sanitec-toast .toast-body {
+    flex: 1;
+    padding: 10px 10px 10px 8px;
+}
+
+.sanitec-toast .btn-close {
+    font-size: .65rem;
+}
+
+@media (max-width: 575.98px) {
+    .sanitec-toast-container {
+        top: calc(var(--sanitec-header-h) + 8px);
+        right: 8px;
+        left: 8px;
+        width: auto;
+    }
+}
+
 /* badges de estado */
 
 .admin-badge {

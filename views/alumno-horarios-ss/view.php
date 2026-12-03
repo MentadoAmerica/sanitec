@@ -11,9 +11,7 @@ $this->params['breadcrumbs'][] = ['label' => 'Inscripción a turnos', 'url' => [
 $this->params['breadcrumbs'][] = $this->title;
 
 $alumno = $model->alumno;
-$nombre = $alumno && $alumno->usuario
-    ? $alumno->usuario->getNombreCompleto()
-    : 'Alumno sin cuenta';
+$nombre = $alumno ? $alumno->getNombreCompleto() : 'Alumno sin registro';
 $turno = $model->horarioSs;
 ?>
 

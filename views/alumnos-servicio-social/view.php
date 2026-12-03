@@ -5,7 +5,6 @@ use yii\widgets\DetailView;
 
 /** @var yii\web\View $this */
 /** @var app\models\AlumnosServicioSocial $model */
-/** @var array $turnos */
 /** @var int $verificaciones */
 
 $this->title = 'Alumno #' . $model->id_alumno;
@@ -13,7 +12,7 @@ $this->params['breadcrumbs'][] = ['label' => 'Alumnos de servicio social', 'url'
 $this->params['breadcrumbs'][] = $this->title;
 
 $usuario = $model->usuario;
-$nombre = $usuario ? $usuario->getNombreCompleto() : 'Alumno sin cuenta';
+$nombre = $model->getNombreCompleto();
 
 // Lectura única: el PIN nuevo se consume aquí y no vuelve a mostrarse.
 $pinNuevo = Yii::$app->session->getFlash('pinNuevo', null, true);
@@ -143,41 +142,12 @@ JS
         <div class="col-12 col-lg-5">
             <div class="admin-card mb-3">
                 <h3 class="admin-form-section-title">Actividad</h3>
-                <div class="admin-stat-grid" style="grid-template-columns: 1fr 1fr;">
+                <div class="admin-stat-grid" style="grid-template-columns: 1fr;">
                     <div class="admin-stat-card">
                         <div class="admin-stat-label">Verificaciones</div>
                         <div class="admin-stat-value"><?= number_format($verificaciones) ?></div>
                     </div>
-                    <div class="admin-stat-card">
-                        <div class="admin-stat-label">Turnos asignados</div>
-                        <div class="admin-stat-value"><?= number_format(count($turnos)) ?></div>
-                    </div>
                 </div>
-            </div>
-
-            <div class="admin-card">
-                <h3 class="admin-form-section-title mb-3">Turnos asignados</h3>
-                <?php if (empty($turnos)): ?>
-                    <p class="admin-muted-count mb-0">
-                        Este alumno aún no está inscrito en ningún turno.
-                        <?= Html::a('Inscribir ahora', ['/alumno-horarios-ss/create', 'id_alumno' => $model->id_alumno, 'volver' => 'alumno'], ['class' => 'fw-semibold']) ?>
-                    </p>
-                <?php else: ?>
-                    <ul class="admin-schedule-list">
-                        <?php foreach ($turnos as $t): ?>
-                            <li class="admin-schedule-list-item">
-                                <div>
-                                    <strong><?= Html::encode($t['nombre_turno']) ?></strong>
-                                    <div class="admin-muted-count">
-                                        <?= Html::encode($t['dia_semana']) ?>
-                                        · <?= Html::encode(substr($t['hora_inicio'], 0, 5)) ?>-<?= Html::encode(substr($t['hora_fin'], 0, 5)) ?>
-                                    </div>
-                                </div>
-                                <span class="admin-badge admin-badge-active">activo</span>
-                            </li>
-                        <?php endforeach; ?>
-                    </ul>
-                <?php endif; ?>
             </div>
         </div>
     </div>
