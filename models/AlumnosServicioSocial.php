@@ -41,27 +41,46 @@ class AlumnosServicioSocial extends \yii\db\ActiveRecord
     public function rules()
 {
     return [
-        ...(Esquema::tieneColumna('alumnos_servicio_social', 'nombre') ? [
-            [['nombre', 'apellidos'], 'required', 'message' => 'Este dato es obligatorio.'],
-            [['nombre', 'apellidos'], 'trim'],
-            [['nombre', 'apellidos'], 'string', 'max' => 100],
-        ] : []),
-        [['id_usuario', 'matricula'], 'default', 'value' => null],
+        [['id_usuario'], 'required',
+            'message' => 'Debes vincular una cuenta de usuario.'],
         [['id_usuario', 'estado'], 'integer'],
-        [['matricula'], 'trim'],
-        [['matricula'], 'string', 'max' => 30],
-        [['pin'], 'trim'],
-        [['pin'], 'string', 'max' => PinAlumno::LONGITUD_MAXIMA],
-        // los PIN nuevos o modificados requieren al menos seis dígitos; los anteriores (4 a 10) siguen siendo válidos
-        [['pin'], 'match', 'pattern' => '/^[0-9]{' . PinAlumno::LONGITUD_MINIMA_NUEVO . ',' . PinAlumno::LONGITUD_MAXIMA . '}$/',
-            'message' => 'El PIN debe tener entre 6 y 10 dígitos numéricos.',
-            'when' => fn ($m) => $m->isNewRecord || $m->isAttributeChanged('pin')],
-        [['id_usuario'], 'unique'],
-        [['matricula'], 'unique'],
-        [['pin'], 'unique', 'message' => 'Ese PIN ya está asignado a otro alumno.'],
-        [['regenerarPin'], 'boolean'],
-        [['id_usuario'], 'exist', 'targetClass' => Usuarios::class, 'targetAttribute' => 'id_usuario'],
+        [['id_usuario'], 'exist',
+            'targetClass' => Usuarios::class,
+            'targetAttribute' => 'id_usuario',
+            'message' => 'La cuenta seleccionada no existe.',
+        ],
+        [['id_usuario'], 'unique',
+            'message' => 'Esta cuenta ya tiene un registro de alumno asignado.',
+        ],
+
         [['estado'], 'default', 'value' => 1],
+        [['estado'], 'boolean'],
+
+        // ===== matrícula: solo números, entre 6 y 10 dígitos, opcional =====
+        [['matricula'], 'trim'],
+        [['matricula'], 'default', 'value' => null],
+        [['matricula'], 'match',
+            'pattern' => '/^[0-9]{6,10}$/',
+            'skipOnEmpty' => true,
+            'message' => 'La matrícula debe ser numérica y tener entre 6 y 10 dígitos (típicamente 9).',
+        ],
+        [['matricula'], 'unique',
+            'skipOnEmpty' => true,
+            'message' => 'Esta matrícula ya está registrada por otro alumno.',
+        ],
+
+        // ===== PIN: exactamente 6 dígitos numéricos, opcional en el form =====
+        // (si se deja vacío, beforeSave() lo genera automáticamente)
+        [['pin'], 'trim'],
+        [['pin'], 'match',
+            'pattern' => '/^[0-9]{6}$/',
+            'skipOnEmpty' => true,
+            'message' => 'El PIN debe tener exactamente 6 dígitos numéricos.',
+        ],
+        [['pin'], 'unique',
+            'skipOnEmpty' => true,
+            'message' => 'Este PIN ya está asignado a otro alumno. Intenta con otro.',
+        ],
     ];
 }
 

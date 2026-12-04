@@ -13,11 +13,13 @@ $this->params['breadcrumbs'][] = $this->title;
 
 $usuario = $model->usuario;
 $nombre = $model->getNombreCompleto();
+$esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
 
 // Lectura única: el PIN nuevo se consume aquí y no vuelve a mostrarse.
 $pinNuevo = Yii::$app->session->getFlash('pinNuevo', null, true);
 $tienePin = $model->pin !== null && $model->pin !== '';
 
+// botón "Generar nuevo PIN" o "Generar PIN"
 $formPin = Html::beginForm(
     ['generar-pin', 'id_alumno' => $model->id_alumno],
     'post',
@@ -35,16 +37,38 @@ $formPin = Html::beginForm(
     ])
     . Html::endForm();
 
-$valorPin = $tienePin
-    ? '<code class="admin-code-chip">••••••</code> ' . $formPin
-    : '<span class="admin-muted-count">sin PIN</span> ' . $formPin;
+// PIN visible solo para admin
+$pinVisible = $esAdmin && $tienePin ? $model->pin : null;
 
-if ($pinNuevo !== null) {
+$botonCopiar = $pinVisible !== null
+    ? ' <button type="button" class="btn-secondary-admin btn-sm ms-1" data-copiar-pin="'
+        . Html::encode($pinVisible) . '">Copiar</button>'
+    : '';
+
+if ($tienePin) {
+    if ($esAdmin) {
+        $valorPin = '<code class="admin-code-chip">' . Html::encode($model->pin) . '</code>'
+            . $botonCopiar . ' ' . $formPin;
+    } else {
+        $valorPin = '<code class="admin-code-chip">••••••</code> ' . $formPin;
+    }
+} else {
+    $valorPin = '<span class="admin-muted-count">sin PIN</span> ' . $formPin;
+}
+?>
+
+<?php
+// JS para copiar el PIN al portapapeles
+if ($pinNuevo !== null || ($esAdmin && $tienePin)) {
     $this->registerJs(<<<'JS'
 document.querySelectorAll('[data-copiar-pin]').forEach(function (btn) {
     btn.addEventListener('click', function () {
         var pin = btn.getAttribute('data-copiar-pin');
-        var listo = function () { btn.textContent = 'Copiado'; };
+        var original = btn.textContent;
+        var listo = function () {
+            btn.textContent = 'Copiado';
+            setTimeout(function () { btn.textContent = original; }, 1500);
+        };
         if (navigator.clipboard && window.isSecureContext) {
             navigator.clipboard.writeText(pin).then(listo);
             return;
@@ -82,14 +106,20 @@ JS
         <div class="col-12 col-lg-7">
             <div class="admin-card">
                 <h3 class="admin-form-section-title mb-3">Datos del alumno</h3>
+
                 <?php if ($pinNuevo !== null): ?>
                     <div class="alert alert-success" role="alert">
                         <strong>PIN nuevo:</strong>
                         <code class="admin-code-chip"><?= Html::encode($pinNuevo) ?></code>
-                        <button type="button" class="btn-secondary-admin ms-2" data-copiar-pin="<?= Html::encode($pinNuevo) ?>">Copiar PIN</button>
-                        <div class="small mt-1">Anótalo y entrégalo al alumno; no volverá a mostrarse.</div>
+                        <button type="button" class="btn-secondary-admin btn-sm ms-2" data-copiar-pin="<?= Html::encode($pinNuevo) ?>">
+                            Copiar PIN
+                        </button>
+                        <div class="small mt-1">
+                            Anótalo y entrégalo al alumno; no volverá a mostrarse.
+                        </div>
                     </div>
                 <?php endif; ?>
+
                 <?= DetailView::widget([
                     'model' => $model,
                     'options' => ['class' => 'table admin-table admin-detail-table mb-0'],

@@ -14,6 +14,8 @@ use yii\grid\GridView;
 
 $this->title = 'Alumnos de servicio social';
 $this->params['breadcrumbs'][] = $this->title;
+
+$esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
 ?>
 
 <section class="admin-page">
@@ -21,6 +23,9 @@ $this->params['breadcrumbs'][] = $this->title;
         <div>
             <span class="admin-eyebrow">Servicio Social</span>
             <h1 class="admin-page-title">Alumnos de servicio social</h1>
+            <p class="admin-page-subtitle">
+                <?= number_format($dataProvider->getTotalCount()) ?> alumnos registrados
+            </p>
         </div>
         <div class="admin-page-actions">
             <?= Html::a(
@@ -34,8 +39,10 @@ $this->params['breadcrumbs'][] = $this->title;
     <div class="admin-alert admin-alert-warning" style="margin-bottom:16px;">
         <i class="bi bi-info-circle-fill"></i>
         <div>
-            Los alumnos no necesitan cuenta propia: acceden con la cuenta compartida de Servicio Social y se identifican con su PIN
-            al finalizar el cuestionario.
+            Para dar de alta un alumno, primero crea su cuenta en
+            <?= Html::a('Usuarios', ['/usuarios/index'], ['class' => 'fw-semibold']) ?>
+            con rol <strong>Servicio Social</strong>. El sistema te llevará automáticamente aquí
+            para completar su matrícula y generar su PIN.
         </div>
     </div>
 
@@ -56,7 +63,7 @@ $this->params['breadcrumbs'][] = $this->title;
             'filterModel' => $searchModel,
             'tableOptions' => ['class' => 'table admin-table align-middle mb-0'],
             'headerRowOptions' => ['class' => 'admin-table-head'],
-            'summary' => 'Mostrando {begin} a {end} de {totalCount} registros',
+            'summary' => 'Mostrando {begin} a {end} de {total} registros',
             'emptyText' => 'No hay alumnos de servicio social registrados.',
             'columns' => [
                 [
@@ -68,12 +75,11 @@ $this->params['breadcrumbs'][] = $this->title;
                 [
                     'label' => 'Nombre completo',
                     'value' => function ($m) {
-                        return $m->getNombreCompleto();
+                        return $m->usuario ? $m->usuario->getNombreCompleto() : '—';
                     },
                     'contentOptions' => ['class' => 'fw-semibold'],
                     'enableSorting' => false,
-                    'filter' => \app\models\Esquema::tieneColumna('alumnos_servicio_social', 'nombre')
-                        ? Html::activeTextInput($searchModel, 'nombre', ['class' => 'form-control']) : false,
+                    'filter' => false,
                 ],
                 [
                     'attribute' => 'matricula',
@@ -91,19 +97,34 @@ $this->params['breadcrumbs'][] = $this->title;
                     'attribute' => 'pin',
                     'label' => 'PIN',
                     'format' => 'raw',
-                    'value' => function ($m) {
+                    'value' => function ($m) use ($esAdmin) {
                         if (empty($m->pin)) {
-                            return '<span class="admin-muted-count">sin PIN</span>';
+                            return '<span class="admin-muted-count">sin pin</span>';
                         }
-                        return '<span class="admin-badge admin-badge-active">Asignado</span>';
+
+                        // no-admin: siempre oculto
+                        if (!$esAdmin) {
+                            return '<code class="admin-code-chip">••••••</code>';
+                        }
+
+                        // admin: toggle con ojo
+                        $id = (int) $m->id_alumno;
+                        return '<span class="pin-cell">'
+                            . '<code class="admin-code-chip pin-oculto" id="pin-oculto-' . $id . '">••••••</code>'
+                            . '<code class="admin-code-chip pin-real" id="pin-real-' . $id . '" style="display:none;">'
+                            . Html::encode($m->pin) . '</code>'
+                            . ' <button type="button" class="btn-revelar-pin" data-target="' . $id . '" '
+                            . 'title="Mostrar PIN"><i class="bi bi-eye"></i></button>'
+                            . '</span>';
                     },
                     'enableSorting' => false,
                     'filter' => false,
+                    'headerOptions' => ['style' => 'width: 140px'],
                 ],
                 [
-                    'label' => 'Cuenta',
+                    'label' => 'Correo',
                     'value' => function ($m) {
-                        return $m->usuario ? $m->usuario->correo : 'Cuenta compartida';
+                        return $m->usuario ? $m->usuario->correo : '—';
                     },
                     'enableSorting' => false,
                     'filter' => false,
@@ -150,3 +171,33 @@ $this->params['breadcrumbs'][] = $this->title;
         ]); ?>
     </div>
 </section>
+
+<?php
+if ($esAdmin) {
+    $this->registerJs(<<<JS
+(function () {
+    document.querySelectorAll('.btn-revelar-pin').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var id = btn.getAttribute('data-target');
+            var oculto = document.getElementById('pin-oculto-' + id);
+            var real = document.getElementById('pin-real-' + id);
+            if (!oculto || !real) return;
+
+            var mostrando = real.style.display !== 'none';
+            if (mostrando) {
+                real.style.display = 'none';
+                oculto.style.display = 'inline-block';
+                btn.innerHTML = '<i class="bi bi-eye"></i>';
+                btn.title = 'Mostrar PIN';
+            } else {
+                real.style.display = 'inline-block';
+                oculto.style.display = 'none';
+                btn.innerHTML = '<i class="bi bi-eye-slash"></i>';
+                btn.title = 'Ocultar PIN';
+            }
+        });
+    });
+})();
+JS
+    );
+}

@@ -5287,3 +5287,31 @@ body.monitor-body {
         order: 3;
     }
 }
+
+/* botón "revelar PIN" en el listado de alumnos */
+.btn-revelar-pin {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: transparent;
+    border: 1px solid #e6dcd6;
+    color: #8a7a72;
+    cursor: pointer;
+    margin-left: 4px;
+    transition: background .15s, border-color .15s, color .15s;
+    vertical-align: middle;
+}
+
+.btn-revelar-pin:hover {
+    background: #f2ebe3;
+    border-color: #b8a99f;
+    color: #5a1522;
+}
+
+.btn-revelar-pin:focus {
+    outline: 2px solid #7b1e2f;
+    outline-offset: 2px;
+}
