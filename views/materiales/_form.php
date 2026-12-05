@@ -25,6 +25,7 @@ $esNuevo = $model->isNewRecord;
             <?= $form->field($model, 'nombre')->textInput([
                 'maxlength' => true,
                 'placeholder' => 'Papel higiénico, jabón líquido, cloro, etc.',
+                'class' => 'form-control text-uppercase',
             ]) ?>
         </div>
         <div class="col-md-4">

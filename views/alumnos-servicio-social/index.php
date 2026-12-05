@@ -75,7 +75,7 @@ $esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
                 [
                     'label' => 'Nombre completo',
                     'value' => function ($m) {
-                        return $m->usuario ? $m->usuario->getNombreCompleto() : '—';
+                        return $m->getNombreCompleto();
                     },
                     'contentOptions' => ['class' => 'fw-semibold'],
                     'enableSorting' => false,
@@ -97,25 +97,13 @@ $esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
                     'attribute' => 'pin',
                     'label' => 'PIN',
                     'format' => 'raw',
-                    'value' => function ($m) use ($esAdmin) {
+                    'value' => function ($m) {
                         if (empty($m->pin)) {
                             return '<span class="admin-muted-count">sin pin</span>';
                         }
 
-                        // no-admin: siempre oculto
-                        if (!$esAdmin) {
-                            return '<code class="admin-code-chip">••••••</code>';
-                        }
-
-                        // admin: toggle con ojo
-                        $id = (int) $m->id_alumno;
-                        return '<span class="pin-cell">'
-                            . '<code class="admin-code-chip pin-oculto" id="pin-oculto-' . $id . '">••••••</code>'
-                            . '<code class="admin-code-chip pin-real" id="pin-real-' . $id . '" style="display:none;">'
-                            . Html::encode($m->pin) . '</code>'
-                            . ' <button type="button" class="btn-revelar-pin" data-target="' . $id . '" '
-                            . 'title="Mostrar PIN"><i class="bi bi-eye"></i></button>'
-                            . '</span>';
+                        // el PIN almacenado nunca se muestra en el listado ni se incluye en el HTML
+                        return '<code class="admin-code-chip">••••••</code>';
                     },
                     'enableSorting' => false,
                     'filter' => false,
@@ -171,33 +159,3 @@ $esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
         ]); ?>
     </div>
 </section>
-
-<?php
-if ($esAdmin) {
-    $this->registerJs(<<<JS
-(function () {
-    document.querySelectorAll('.btn-revelar-pin').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            var id = btn.getAttribute('data-target');
-            var oculto = document.getElementById('pin-oculto-' + id);
-            var real = document.getElementById('pin-real-' + id);
-            if (!oculto || !real) return;
-
-            var mostrando = real.style.display !== 'none';
-            if (mostrando) {
-                real.style.display = 'none';
-                oculto.style.display = 'inline-block';
-                btn.innerHTML = '<i class="bi bi-eye"></i>';
-                btn.title = 'Mostrar PIN';
-            } else {
-                real.style.display = 'inline-block';
-                oculto.style.display = 'none';
-                btn.innerHTML = '<i class="bi bi-eye-slash"></i>';
-                btn.title = 'Ocultar PIN';
-            }
-        });
-    });
-})();
-JS
-    );
-}

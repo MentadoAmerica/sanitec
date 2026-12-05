@@ -53,6 +53,68 @@ final class ServicioReportes
     }
 
     /**
+     * Cambia el estado de un reporte y registra su historial en una sola transacción.
+     *
+     * Valida la transición con Reportes::getSiguientesEstados(), impide cerrar con artículos pendientes,
+     * exige motivo al devolver (Atendido → En atención) y no registra historial si no hay cambio efectivo.
+     * Bloquea la fila (MySQL) y actualiza solo si el estado sigue siendo el leído, para evitar cambios concurrentes.
+     * Lanza \DomainException con un mensaje apto para el usuario cuando la operación no es válida.
+     */
+    public static function cambiarEstado(int $idReporte, string $nuevo, ?string $observacion = null, bool $devolucion = false): Reportes
+    {
+        $db = Reportes::getDb();
+        $transaccion = $db->beginTransaction();
+        try {
+            if ($db->driverName === 'mysql') {
+                $db->createCommand('SELECT id_reporte FROM {{%reportes}} WHERE id_reporte = :id FOR UPDATE', [':id' => $idReporte])->queryScalar();
+            }
+            $reporte = Reportes::findOne($idReporte);
+            if ($reporte === null) {
+                throw new \DomainException('El reporte no existe.');
+            }
+            $anterior = (string) $reporte->estado;
+            $observacion = trim((string) $observacion);
+
+            if ($devolucion) {
+                if ($anterior !== 'Atendido') {
+                    throw new \DomainException('Solo se pueden devolver reportes en estado "Atendido".');
+                }
+                if ($observacion === '') {
+                    throw new \DomainException('Debes indicar la razón de la devolución.');
+                }
+                $nuevo = 'En atención';
+                $observacion = 'devuelto por admin: ' . $observacion;
+            } else {
+                if ($nuevo === $anterior) {
+                    throw new \DomainException('El reporte ya se encuentra en el estado "' . $anterior . '".');
+                }
+                if (!in_array($nuevo, $reporte->getSiguientesEstados(), true)) {
+                    throw new \DomainException('Transición de estado no permitida.');
+                }
+                if ($nuevo === 'Cerrado' && $reporte->contarArticulosPendientes() > 0) {
+                    throw new \DomainException('No se puede cerrar el reporte: tiene artículos afectados con atención pendiente.');
+                }
+            }
+
+            $cambios = ['estado' => $nuevo];
+            if ($nuevo === 'Cerrado') {
+                $cambios['fecha_cierre'] = date('Y-m-d H:i:s');
+            }
+            $filas = Reportes::updateAll($cambios, ['id_reporte' => $idReporte, 'estado' => $anterior]);
+            if ($filas !== 1) {
+                throw new \DomainException('El reporte fue modificado por otra persona. Actualiza la pantalla e inténtalo de nuevo.');
+            }
+            self::registrarHistorial($idReporte, $anterior, $nuevo, $observacion);
+            $transaccion->commit();
+
+            return Reportes::findOne($idReporte);
+        } catch (\Throwable $e) {
+            $transaccion->rollBack();
+            throw $e;
+        }
+    }
+
+    /**
      * Reportes activos (Pendiente, En atención o Atendido) de un sanitario, agrupados por tipo de reporte.
      * Incluye ubicaciones y tipos de daño de sus artículos para que el alumno pueda compararlos.
      *

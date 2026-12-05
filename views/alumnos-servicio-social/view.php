@@ -37,29 +37,17 @@ $formPin = Html::beginForm(
     ])
     . Html::endForm();
 
-// PIN visible solo para admin
-$pinVisible = $esAdmin && $tienePin ? $model->pin : null;
-
-$botonCopiar = $pinVisible !== null
-    ? ' <button type="button" class="btn-secondary-admin btn-sm ms-1" data-copiar-pin="'
-        . Html::encode($pinVisible) . '">Copiar</button>'
-    : '';
-
+// el PIN almacenado no se muestra nunca: solo se indica si existe; el PIN nuevo se muestra una vez (flash)
 if ($tienePin) {
-    if ($esAdmin) {
-        $valorPin = '<code class="admin-code-chip">' . Html::encode($model->pin) . '</code>'
-            . $botonCopiar . ' ' . $formPin;
-    } else {
-        $valorPin = '<code class="admin-code-chip">••••••</code> ' . $formPin;
-    }
+    $valorPin = '<code class="admin-code-chip">••••••</code> ' . $formPin;
 } else {
     $valorPin = '<span class="admin-muted-count">sin PIN</span> ' . $formPin;
 }
 ?>
 
 <?php
-// JS para copiar el PIN al portapapeles
-if ($pinNuevo !== null || ($esAdmin && $tienePin)) {
+// JS para copiar el PIN recién generado al portapapeles
+if ($pinNuevo !== null) {
     $this->registerJs(<<<'JS'
 document.querySelectorAll('[data-copiar-pin]').forEach(function (btn) {
     btn.addEventListener('click', function () {

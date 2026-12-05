@@ -7,7 +7,7 @@ use yii\helpers\Html;
 
 $this->title = 'Editar alumno de servicio social';
 
-$nombre = $model->usuario ? $model->usuario->getNombreCompleto() : 'alumno';
+$nombre = $model->getNombreCompleto();
 ?>
 
 <section class="admin-page">

@@ -6,6 +6,7 @@ use Yii;
 use app\models\Reportes;
 use app\models\ReportesSearch;
 use app\models\HistorialReportes;
+use app\models\ServicioReportes;
 use app\models\Verificaciones;
 use app\models\User;
 use app\models\AccesoRol;
@@ -207,9 +208,16 @@ class ReportesController extends Controller
             return $this->redirect(['view', 'id_reporte' => $model->id_reporte]);
         }
 
-        if ($this->request->isPost && $model->load($this->request->post()) && $model->save()) {
-            Yii::$app->session->setFlash('success', 'Reporte actualizado correctamente.');
-            return $this->redirect(['view', 'id_reporte' => $model->id_reporte]);
+        if ($this->request->isPost && $model->load($this->request->post())) {
+            // el estado solo cambia en cambiar-estado y devolver (con validación e historial)
+            if ($model->isAttributeChanged('estado') || $model->isAttributeChanged('fecha_cierre')) {
+                Yii::$app->session->setFlash('error', 'El estado del reporte solo puede cambiarse desde las acciones de estado.');
+                return $this->redirect(['view', 'id_reporte' => $model->id_reporte]);
+            }
+            if ($model->save()) {
+                Yii::$app->session->setFlash('success', 'Reporte actualizado correctamente.');
+                return $this->redirect(['view', 'id_reporte' => $model->id_reporte]);
+            }
         }
 
         return $this->render('update', ['model' => $model]);
@@ -221,21 +229,11 @@ class ReportesController extends Controller
         $nuevo = (string) $this->request->post('nuevo_estado');
         $observacion = trim((string) $this->request->post('observacion'));
 
-        if (!in_array($nuevo, $model->getSiguientesEstados(), true)) {
-            Yii::$app->session->setFlash('error', 'Transición de estado no permitida.');
-            return $this->redirect(['view', 'id_reporte' => $model->id_reporte]);
-        }
-
-        $anterior = $model->estado;
-        $model->estado = $nuevo;
-        if ($nuevo === 'Cerrado') {
-            $model->fecha_cierre = date('Y-m-d H:i:s');
-        }
-
-        if ($model->save()) {
-            $this->registrarHistorial($model->id_reporte, $anterior, $nuevo, $observacion);
-            Yii::$app->session->setFlash('success', 'Estado actualizado a "' . $nuevo . '".');
-        }
+        $this->ejecutarCambioDeEstado(
+            (int) $model->id_reporte,
+            fn () => ServicioReportes::cambiarEstado((int) $model->id_reporte, $nuevo, $observacion),
+            'Estado actualizado a "' . $nuevo . '".'
+        );
 
         return $this->redirect(['view', 'id_reporte' => $model->id_reporte]);
     }
@@ -243,31 +241,29 @@ class ReportesController extends Controller
     public function actionDevolver($id_reporte)
     {
         $model = $this->findModel($id_reporte);
+        $observacion = trim((string) $this->request->post('observacion', ''));
 
-        if ($model->estado !== 'Atendido') {
-            Yii::$app->session->setFlash('error', 'Solo se pueden devolver reportes en estado "Atendido".');
-            return $this->redirect(['view', 'id_reporte' => $id_reporte]);
-        }
-
-        $obs = trim((string) $this->request->post('observacion', ''));
-        if ($obs === '') {
-            Yii::$app->session->setFlash('error', 'Debes indicar la razón de la devolución.');
-            return $this->redirect(['view', 'id_reporte' => $id_reporte]);
-        }
-
-        $anterior = $model->estado;
-        $model->estado = 'En atención';
-        $model->save(false);
-
-        $this->registrarHistorial(
-            $model->id_reporte,
-            $anterior,
-            'En atención',
-            'devuelto por admin: ' . $obs
+        $this->ejecutarCambioDeEstado(
+            (int) $model->id_reporte,
+            fn () => ServicioReportes::cambiarEstado((int) $model->id_reporte, 'En atención', $observacion, true),
+            'Reporte devuelto a "En atención".'
         );
 
-        Yii::$app->session->setFlash('success', 'Reporte devuelto a "En atención".');
         return $this->redirect(['view', 'id_reporte' => $id_reporte]);
+    }
+
+    /** Ejecuta el cambio y avisa el resultado con los mensajes flash institucionales. */
+    private function ejecutarCambioDeEstado(int $idReporte, callable $cambio, string $exito): void
+    {
+        try {
+            $cambio();
+            Yii::$app->session->setFlash('success', $exito);
+        } catch (\DomainException $e) {
+            Yii::$app->session->setFlash('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            Yii::error('No se pudo cambiar el estado del reporte #' . $idReporte . ': ' . $e->getMessage(), __METHOD__);
+            Yii::$app->session->setFlash('error', 'No se pudo actualizar el estado del reporte; no se realizó ningún cambio. Inténtalo de nuevo.');
+        }
     }
 
     protected function registrarHistorial($id_reporte, $anterior, $nuevo, $observacion)

@@ -41,6 +41,7 @@ class Personal extends \yii\db\ActiveRecord
             [['id_usuario'], 'default', 'value' => null],
             [['estado'], 'default', 'value' => 1],
             [['id_usuario', 'estado'], 'integer'],
+            [['identificador'], 'filter', 'filter' => [NormalizaTexto::class, 'mayusculas'], 'skipOnEmpty' => false],
             [['tipo_personal', 'identificador'], 'required'],
             [['tipo_personal'], 'string', 'max' => 50],
             [['identificador'], 'string', 'max' => 100],

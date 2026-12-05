@@ -26,7 +26,7 @@ $this->params['breadcrumbs'][] = $this->title;
         <?php $form = ActiveForm::begin(['id' => 'tipo-dano-form']); ?>
         <div class="row g-3">
             <div class="col-md-6">
-                <?= $form->field($model, 'nombre')->textInput(['maxlength' => 100]) ?>
+                <?= $form->field($model, 'nombre')->textInput(['maxlength' => 100, 'class' => 'form-control text-uppercase']) ?>
             </div>
             <div class="col-md-3">
                 <?= $form->field($model, 'prioridad_default')->dropDownList(TiposDano::PRIORIDADES, ['class' => 'form-select']) ?>

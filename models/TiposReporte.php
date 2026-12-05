@@ -41,6 +41,7 @@ class TiposReporte extends \yii\db\ActiveRecord
             [['categoria', 'prioridad'], 'default', 'value' => null],
             [['estado'], 'default', 'value' => 1],
             [['area_responsable'], 'default', 'value' => 'intendencia'],
+            [['nombre'], 'filter', 'filter' => [NormalizaTexto::class, 'mayusculas'], 'skipOnEmpty' => false],
             [['nombre'], 'required'],
             [['estado'], 'integer'],
             [['nombre'], 'string', 'max' => 100],

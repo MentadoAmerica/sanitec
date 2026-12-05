@@ -30,12 +30,14 @@ $tienePin = !$model->isNewRecord && $model->tienePinGuardado();
                         <?= $form->field($model, 'nombre')->textInput([
                             'maxlength' => 100,
                             'autocomplete' => 'off',
+                            'class' => 'form-control text-uppercase',
                         ]) ?>
                     </div>
                     <div class="col-12 col-sm-6">
                         <?= $form->field($model, 'apellidos')->textInput([
                             'maxlength' => 100,
                             'autocomplete' => 'off',
+                            'class' => 'form-control text-uppercase',
                         ]) ?>
                     </div>
                     <div class="col-12 col-sm-7">
@@ -67,11 +69,8 @@ $tienePin = !$model->isNewRecord && $model->tienePinGuardado();
                     <?php if (!$model->isNewRecord): ?>
                         <div class="col-12">
                             <div class="form-label">PIN actual</div>
-                            <?php $esAdmin = (int) Yii::$app->user->identity->id_rol === 1; ?>
                             <?php if (!$tienePin): ?>
                                 <span class="admin-muted-count">sin PIN</span>
-                            <?php elseif ($esAdmin): ?>
-                                <code class="admin-code-chip"><?= Html::encode($model->pin) ?></code>
                             <?php else: ?>
                                 <code class="admin-code-chip">••••••</code>
                             <?php endif; ?>

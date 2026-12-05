@@ -6,8 +6,7 @@ use Yii;
 use app\models\Sanitarios;
 use app\models\SanitariosSearch;
 use app\models\Edificios;
-use chillerlan\QRCode\QRCode;
-use chillerlan\QRCode\QROptions;
+use app\models\QrSanitario;
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
 use yii\filters\VerbFilter;
@@ -61,40 +60,49 @@ class SanitariosController extends Controller
 
     public function actionGenerateQr($id_sanitario)
     {
-        $model = $this->findModel($id_sanitario);
+        $model = $this->asegurarToken($this->findModel($id_sanitario));
+        $url = $model->getUrlEncuesta();
 
-        if (trim((string) $model->codigo_qr) === '') {
-            $model->codigo_qr = Sanitarios::generateUniqueQrToken();
-            $model->save(false);
+        if ($url === null) {
+            Yii::$app->session->setFlash('error', 'No se puede generar el QR: falta configurar la URL pública del sistema (variable SANITEC_PUBLIC_BASE_URL).');
         }
 
         return $this->render('qr', [
             'model' => $model,
-            'qrUrl' => urlencode($model->codigo_qr),
-            'surveyUrl' => \yii\helpers\Url::to(['/encuestas/qr', 'token' => $model->codigo_qr], true),
+            'surveyUrl' => $url,
+            'qrSvg' => $url !== null ? QrSanitario::svg($url) : null,
+            'pngDisponible' => QrSanitario::pngDisponible(),
         ]);
     }
 
-    public function actionDownloadQr($id_sanitario): Response
+    /** Descarga el QR (misma URL que se muestra en pantalla): PNG si GD está habilitado, o SVG con ?formato=svg. */
+    public function actionDownloadQr($id_sanitario, $formato = 'png'): Response
     {
-        $model = $this->findModel($id_sanitario);
-        if (trim((string) $model->codigo_qr) === '') {
-            $model->codigo_qr = Sanitarios::generateUniqueQrToken();
-            $model->save(false);
+        $model = $this->asegurarToken($this->findModel($id_sanitario));
+        $url = $model->getUrlEncuesta();
+        if ($url === null) {
+            throw new \yii\web\ServerErrorHttpException('Falta configurar la URL pública del sistema (SANITEC_PUBLIC_BASE_URL).');
         }
 
-        $image = (new QRCode(new QROptions([
-            'outputType' => QRCode::OUTPUT_IMAGE_PNG,
-            'version' => 7,
-            'eccLevel' => QRCode::ECC_L,
-            'scale' => 8,
-        ])))->render($model->codigo_qr);
+        $svg = $formato === 'svg' || !QrSanitario::pngDisponible();
+        $contenido = $svg ? QrSanitario::svg($url) : QrSanitario::png($url);
 
         return Yii::$app->response->sendContentAsFile(
-            $image,
-            'qr-' . $model->id_sanitario . '.png',
-            ['mimeType' => 'image/png']
+            $contenido,
+            'qr-' . $model->id_sanitario . ($svg ? '.svg' : '.png'),
+            ['mimeType' => $svg ? 'image/svg+xml' : 'image/png']
         );
+    }
+
+    /** Un sanitario heredado sin token recibe uno nuevo; los tokens existentes nunca se modifican. */
+    private function asegurarToken(Sanitarios $model): Sanitarios
+    {
+        if (trim((string) $model->codigo_qr) === '') {
+            $model->codigo_qr = Sanitarios::generateUniqueQrToken();
+            $model->save(false, ['codigo_qr']);
+        }
+
+        return $model;
     }
 
     public function actionCreate()

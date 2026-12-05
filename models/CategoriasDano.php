@@ -27,6 +27,7 @@ class CategoriasDano extends \yii\db\ActiveRecord
             [['orden'], 'default', 'value' => 0],
             [['estado'], 'default', 'value' => 1],
             [['nombre', 'descripcion'], 'trim'],
+            [['nombre'], 'filter', 'filter' => [NormalizaTexto::class, 'mayusculas'], 'skipOnEmpty' => false],
             [['nombre'], 'required', 'message' => 'El nombre es obligatorio.'],
             [['nombre'], 'string', 'max' => 100],
             [['descripcion'], 'string', 'max' => 1000],

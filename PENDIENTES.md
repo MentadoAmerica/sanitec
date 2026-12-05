@@ -1,6 +1,6 @@
 # SANITEC — Estado del desarrollo y pendientes
 
-Documento de traspaso. Última actualización: 2026-12-03 (cierre temporal de etapa para compartir con la compañera: **cuenta compartida de Servicio Social**, ver §1.1). Lo descrito como «pendiente» no se implementó todavía.
+Documento de traspaso. Última actualización: 2026-12-05 (integración de los cambios de la compañera —commit `8e4394e`— con correcciones de alumnos, QR automático de sanitarios, sanitarios de R2, mayúsculas y estados de reportes, ver §1.0). Lo descrito como «pendiente» no se implementó todavía.
 
 > **Cómo leer este documento**
 > - **Error confirmado**: se reprodujo o se comprobó en el código/BD.
@@ -11,6 +11,16 @@ Documento de traspaso. Última actualización: 2026-12-03 (cierre temporal de et
 ---
 
 ## 1. Funcionalidades implementadas en esta etapa
+
+### 1.0 Integración de cambios del equipo (2026-12-05) — **2 migraciones nuevas SIN aplicar** (§6)
+La compañera subió `8e4394e` (migración `m261204_130947_reconfigurar_cuestionario_simplificado`, validaciones en `AlumnosServicioSocial`/`Usuarios` y mejoras de vistas). Se **conservó** todo (cuestionario de 14 preguntas, cuenta compartida) y se corrigió lo que rompía el funcionamiento anterior. No se hizo commit ni se ejecutó ninguna migración nueva.
+- **Alumnos de Servicio Social** (`models/AlumnosServicioSocial.php`): `id_usuario` vuelve a ser **opcional** (el commit lo había vuelto obligatorio y el formulario no tiene ese campo, por lo que no se podía registrar alumnos); `nombre`/`apellidos` obligatorios, seguros para `load()`, máx. 100 y en mayúsculas (antes se perdían al guardar); se restauró `regenerarPin`; PIN nuevo o modificado = **exactamente 6 dígitos**, y los PIN anteriores de 4 a 10 dígitos siguen válidos mientras no se cambien. Se conservaron los mensajes en español y la validación de matrícula (6–10 dígitos, única).
+- **PIN nunca visible**: el commit había reintroducido el PIN almacenado en el listado (botón «revelar»), en el detalle (con «Copiar») y en el formulario. Ahora solo se muestra `••••••`; el PIN nuevo se sigue mostrando **una sola vez** al generarlo. El CSS `.btn-revelar-pin` de `web/css/sanitec.css` quedó sin uso (se dejó; se puede borrar).
+- **QR de sanitarios** (`models/QrSanitario.php`, `Sanitarios`, `SanitariosController`, `views/sanitarios/{_form,qr}.php`): el token se genera solo (el campo ya no es editable ni `required`, por eso el navegador bloqueaba el guardado); los tokens existentes no se tocan. El QR mostrado y la descarga codifican la **URL absoluta** `…/encuestas/qr?token=…` (antes solo el token). Base de la URL: `params['urlBasePublica']` ← variable de entorno **`SANITEC_PUBLIC_BASE_URL`** (no se usa el encabezado Host; solo en `SANITEC_ENV=dev` hay respaldo con el host actual). **Error corregido:** la descarga usaba constantes inexistentes en `chillerlan/php-qrcode` 6.x (`QRCode::OUTPUT_IMAGE_PNG`), así que nunca funcionó. Ahora la pantalla muestra SVG (no requiere GD) y se ofrece PNG solo si la extensión **GD** está habilitada (en este XAMPP está comentada: `;extension=gd`); si no, se descarga SVG.
+- **Sanitarios de R2** (migración `m261205_000001_agregar_sanitarios_r2`): R1 = planta baja y R2 = planta alta del edificio R. Agrega únicamente `R2-01` (Hombres) y `R2-02` (Mujeres), `PLANTA ALTA`, activos, con QR único. Idempotente; no crea edificios ni modifica R1; informa y no inserta si R2 ya tiene otros sanitarios. Resultado esperado: 18 sanitarios (hoy 16: R1 tiene 2, R2 ninguno).
+- **Mayúsculas** (`models/NormalizaTexto.php` + reglas `filter` en servidor; campos con `text-uppercase` en formularios): `usuarios` y `alumnos_servicio_social` (nombre, apellidos), `edificios.nombre`, `sanitarios` (nombre, ubicación), `materiales.nombre`, `tipos_reporte.nombre`, `categorias_dano.nombre`, `tipos_dano.nombre` y `personal.identificador` (el personal de Intendencia usa el nombre del usuario). **Se conservan**: correo, contraseña, PIN/hash, `codigo_qr`, tipo Hombres/Mujeres/Mixto (valor interno; no hay lógica que lo compare), rutas, estados, claves internas, descripciones, observaciones, preguntas y opciones. La migración `m261205_000002_normalizar_mayusculas` normaliza lo existente: comprueba colisiones (si las hay, **omite la tabla y avisa**, nunca fusiona), conserva acentos y Ñ. Revisado en la BD de desarrollo (solo lectura): sin colisiones; las 52 referencias de las preguntas a tipos de reporte son por **id**; la colación es `utf8mb4_unicode_ci` (búsquedas y filtros no distinguen mayúsculas).
+- **Estados de reportes** (`ServicioReportes::cambiarEstado`, `ReportesController::{actionCambiarEstado,actionDevolver,actionUpdate}`): una sola transacción para el estado y el historial (si falla cualquiera se revierte todo); fila bloqueada (`FOR UPDATE`) y actualización condicionada al estado leído (evita pisar cambios concurrentes); transiciones por `Reportes::getSiguientesEstados()` (sin cambios); **no se puede cerrar con artículos pendientes** (ya lo impedía `Reportes::validarCierre`, pero el controlador fallaba **en silencio**; ahora hay mensaje explícito); devolución con motivo obligatorio; sin cambio efectivo no se registra historial; mensajes por flash institucional; `update` rechaza cualquier cambio de estado/fecha de cierre. Solo administrador y POST (sin cambios).
+- Archivos nuevos: `models/{NormalizaTexto,QrSanitario}.php`, 2 migraciones, `tests/Support/EsquemaPruebas.php` y 5 archivos de prueba en `tests/Unit` (§2).
 
 ### 1.1 Servicio Social con cuenta compartida (2026-12-03) — migraciones nuevas **ya aplicadas en la BD de desarrollo** (en otro entorno hay que aplicarlas, §6)
 Una sola cuenta de rol 2 para todos los alumnos; cada alumno se identifica por su **PIN** al terminar el cuestionario general.
@@ -77,6 +87,16 @@ Una sola cuenta de rol 2 para todos los alumnos; cada alumno se identifica por s
 | **Cuenta compartida** (2026-12-03): `tests/Unit/ServicioSocialCompartidoTest.php` (estados, tolerancia, día/fecha, HMAC, formato de PIN, límites por sesión/IP) | Codeception, sin BD | 11 pruebas OK; suite completa 45 pruebas, solo fallan `LoginTest`/`LogoutTest` (preexistentes) |
 | **Cuenta compartida, integración** (86 comprobaciones): migraciones aplicadas a una BD **temporal** clonada (ya eliminada); alumnos sin cuenta con PIN distintos y rechazo de PIN duplicado/corto; búsqueda por nombre; lista de rondas del día con todos los estados desde la cuenta compartida sin inscripciones; 403 en próxima/vencida/inactiva/inconsistente por URL y POST; PIN incorrecto/inactivo/formato inválido; general con PIN de Ana y de Beto (`id_alumno` correcto); duplicado desde dos sesiones (una sola verificación); especial inmediato y retomado (PIN de otro alumno rechazado); permisos (sesión sin PIN no ve verificaciones ajenas; admin sí); validación de día al crear/editar rondas; HMAC en la BD temporal; históricos conservados | Controladores reales invocados con sesión simulada | 86 OK, 0 fallos. Los scripts temporales se borraron; la BD de desarrollo no se modificó durante esas pruebas (las migraciones las aplicó después el responsable, §6) |
 
+| **Integración 2026-12-05** (base SQLite de pruebas `runtime/test.db`, nunca MariaDB): `tests/Unit/AlumnosServicioSocialTest.php` (alta/edición sin cuenta, nombres en mayúsculas y seguros, PIN automático/manual/ceros iniciales/duplicado, regeneración, PIN anterior de 4–10 dígitos, matrícula inválida/duplicada, identificación por PIN) | Codeception | 13 OK |
+| `tests/Unit/SanitariosQrTest.php` (token automático y único, conservación al editar, token no asignable por formulario, URL absoluta con base configurada e ignorando Host, bases inválidas, **QR decodificado de vuelta = URL**, cada QR resuelve a su sanitario, descarga SVG idéntica a la mostrada, ruta pública existente) | Codeception; decodificación con el decodificador de la librería | 12 OK. PNG solo se prueba si GD está habilitado (aquí no lo está) |
+| `tests/Unit/MigracionesDatosTest.php` (R2: 2 sanitarios con QR único, idempotencia, sin R2 se detiene, R2 con otros sanitarios; mayúsculas con acentos/Ñ, colisiones sin fusionar, repetible) | Migraciones reales ejecutadas sobre SQLite | 7 OK |
+| `tests/Unit/NormalizacionMayusculasTest.php` (cada modelo autorizado, campos excluidos intactos, búsquedas) y `tests/Unit/ReportesEstadoTest.php` (todas las transiciones de ambas áreas, rechazos, historial, cierre con artículos pendientes, devolución con motivo, reversión si falla el historial, estado concurrente, roles no admin → 403, GET → 405, `update` no cambia el estado) | Codeception | 8 + 13 OK |
+| Suite completa de `tests/Unit` | Codeception | 98 pruebas; fallan solo `LoginTest`, `LogoutTest` (conocidos) y 4 de `AlertTest` (preexistentes: esperan `alert-success`, pero los éxitos ahora son toast). `ServicioSocialCompartidoTest` y `EncuestaNucleoTest` pasan |
+| Solo lectura en MariaDB de desarrollo | `SELECT`/`SHOW` | 14 preguntas activas coherentes (3 secciones + etapa final de PIN), 0 disparadores sin tipo activo, 3 verificaciones y 72 respuestas históricas conservadas; simulación de la normalización sin colisiones |
+| `php -l` y `git diff --check` | Todos los archivos modificados | Sin errores |
+
+> **No se probó en navegador ni contra MariaDB** (las migraciones nuevas no se ejecutaron): navegación entre etapas del cuestionario, apertura del especial, rondas desde la cuenta compartida, encuesta pública renderizada por QR y concurrencia real entre dos administradores. Esas funciones solo se revisaron por código; ver la guía de §3.0.
+
 > **Nada de lo anterior sustituye la prueba manual en navegador** (§3.0 guía de pruebas manuales).
 
 ---
@@ -118,6 +138,8 @@ Prioridad alta, en este orden:
 ## 4. Errores y limitaciones
 
 ### 4.1 Errores confirmados
+- **Corregidos el 2026-12-05 (ver §1.0):** alumnos no registrables (`id_usuario` obligatorio sin campo en el formulario) y `nombre`/`apellidos`/`regenerarPin` sin regla; PIN visible en listado/detalle/formulario; QR que no se podía guardar vacío; PNG del QR inoperante con `chillerlan/php-qrcode` 6.x y QR que codificaba solo el token; cambio de estado de reportes sin transacción ni mensaje de error.
+- **`AlertTest` (4 pruebas) falla**: esperan la clase `alert-success`, pero los mensajes de éxito ahora salen como toast (`widgets/Alert.php`). Preexistente; actualizar las pruebas al nuevo marcado.
 - **`LoginTest` y `LogoutTest` fallan** (`tests/Unit`): `Attempt to read property "id" on null` en `views/layouts/partials/_sidebar.php:141` (`Yii::$app->controller->id`); en esas pruebas no hay controlador activo. Existían antes de esta etapa; el resto de la suite pasa.
 - **Datos de prueba inconsistentes** (no eliminados): dos rondas del 2026-12-01 pertenecen a un horario de *miércoles* (01/12 fue martes), y los horarios actuales están a las 00:05–00:50. Esas rondas se mostrarán como «No disponible»/«Vencida». `RondasProgramadasController::actionUpdate` **ya valida** el día (2026-12-03); las rondas antiguas no se modificaron.
 - **`confirm()`/`alert()` nativos restantes** (aprox., confirmar con grep `confirm(|alert(`): `views/preguntas-verificacion/{editor,form,_form}.php`, `views/verificaciones/{especial,create}.php`, `views/movimientos-inventario/create-salida.php` y el editor *legacy* `views/evaluaciones-satisfaccion/editar-pregunta.php`. Se dejaron a propósito en los cuestionarios (restricción de la etapa); migrar a `SanitecModal.avisar`/`data-confirm`.
@@ -169,6 +191,16 @@ Se reportó una posible diferencia de **6 horas** en las fechas de los reportes 
 
 Ambas se probaron antes sobre una BD temporal clonada (ver §2). Los archivos de las migraciones **aún no están en git** (se incluyen en el commit). Los comandos `php yii pin/*` y la activación del HMAC se describen en §5.1.
 
+**Migraciones de la integración del 2026-12-05** (orden de aplicación; se ejecuta con `php yii migrate`, respaldando antes la BD). Estado comprobado (solo lectura) el 2026-12-05:
+
+| # | Migración | Qué hace | Estado en desarrollo |
+|---|---|---|---|
+| 7 | `m261204_130947_reconfigurar_cuestionario_simplificado` (de la compañera) | Deja el cuestionario general en 14 preguntas (13 + control), reutiliza/crea tipos de reporte y **desactiva** las 24 preguntas anteriores sin borrar respuestas. No reversible | **Aplicada** (14 activas, 24 inactivas) |
+| 8 | `m261205_000001_agregar_sanitarios_r2` | Inserta `R2-01` y `R2-02` (planta alta del edificio R) con QR único; idempotente; no crea edificios ni toca R1 | **Pendiente de aplicar** |
+| 9 | `m261205_000002_normalizar_mayusculas` | Pasa a mayúsculas los datos autorizados (§1.0); omite y avisa si hay colisiones; no reversible | **Pendiente de aplicar** (debe ir después de la 8) |
+
+Antes de aplicar 8 y 9 en cualquier entorno: respaldo de la BD y `SANITEC_PUBLIC_BASE_URL` definida (para los QR). Después: `php yii migrate/history` y comprobar 18 sanitarios (R1: 2, R2: 2). Se probaron únicamente sobre SQLite de pruebas (§2).
+
 **Las cuatro migraciones de la etapa anterior** (aplicadas, verificado el 2026-12-02; ya están en el commit `0951681`):
 
 | # | Migración | Aplicada en la BD de desarrollo |
@@ -191,7 +223,7 @@ Notas:
 ---
 
 ## 7. Recomendaciones para continuar
-1. En otro entorno: `php yii migrate/new` y luego `php yii migrate` (§6, 6 migraciones en orden). Después ejecutar lo que falta de la guía de §3.0 con la cuenta compartida (pasos 6 a 11) y la lista de §3.1 con un usuario por rol.
+1. En otro entorno: `php yii migrate/new` y luego `php yii migrate` (§6, 9 migraciones en orden; las nº 8 y 9 aún no se aplican en desarrollo). Configurar `SANITEC_PUBLIC_BASE_URL` y, si se quiere descargar el QR en PNG, habilitar `extension=gd` en `php.ini`. Después ejecutar lo que falta de la guía de §3.0 con la cuenta compartida (pasos 6 a 11) y la lista de §3.1 con un usuario por rol. Probar en navegador: registrar/editar un alumno sin cuenta, crear un sanitario sin escribir QR y escanear el QR descargado, y cambiar estados de un reporte como administrador.
 2. Activar el HMAC del PIN siguiendo §5.1 y, una vez verificado, retirar el PIN en texto plano en una migración posterior.
 3. Diagnosticar y corregir la posible diferencia de 6 horas en fechas/horas (§4.3).
 4. Corregir `LoginTest`/`LogoutTest` (definir un controlador en el entorno de prueba o proteger `_sidebar.php`).

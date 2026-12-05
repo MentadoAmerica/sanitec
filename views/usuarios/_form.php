@@ -33,6 +33,7 @@ $esNuevo = $model->isNewRecord;
                 'maxlength' => 100,
                 'placeholder' => 'Nombre del usuario',
                 'autocomplete' => 'given-name',
+                'class' => 'form-control text-uppercase',
             ]) ?>
         </div>
         <div class="col-md-6">
@@ -40,6 +41,7 @@ $esNuevo = $model->isNewRecord;
                 'maxlength' => 100,
                 'placeholder' => 'Apellidos del usuario',
                 'autocomplete' => 'family-name',
+                'class' => 'form-control text-uppercase',
             ]) ?>
         </div>
 

@@ -22,7 +22,7 @@ $this->params['breadcrumbs'][] = $this->title;
     <div class="admin-card admin-form">
         <?php $form = ActiveForm::begin(['id' => 'categoria-dano-form']); ?>
         <div class="row g-3">
-            <div class="col-md-6"><?= $form->field($model, 'nombre')->textInput(['maxlength' => 100]) ?></div>
+            <div class="col-md-6"><?= $form->field($model, 'nombre')->textInput(['maxlength' => 100, 'class' => 'form-control text-uppercase']) ?></div>
             <div class="col-md-3"><?= $form->field($model, 'orden')->input('number', ['min' => 0, 'max' => 9999]) ?></div>
             <div class="col-md-3"><?= $form->field($model, 'estado')->dropDownList([1 => 'Activa', 0 => 'Inactiva'], ['class' => 'form-select']) ?></div>
             <div class="col-12"><?= $form->field($model, 'descripcion')->textarea(['rows' => 2, 'maxlength' => 1000]) ?></div>

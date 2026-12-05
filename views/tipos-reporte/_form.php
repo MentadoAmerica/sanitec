@@ -22,6 +22,7 @@ use yii\bootstrap5\Html;
             <?= $form->field($model, 'nombre')->textInput([
                 'maxlength' => true,
                 'placeholder' => 'Falta de papel, fuga, obstrucción, etc.',
+                'class' => 'form-control text-uppercase',
             ]) ?>
         </div>
         <div class="col-md-3">

@@ -138,6 +138,11 @@ Configure `SANITEC_DB_HOST`, `SANITEC_DB_NAME`, `SANITEC_DB_USER`, and
 least 32 characters. Keep these values in the server or local Apache
 environment; do not commit secrets.
 
+`SANITEC_PUBLIC_BASE_URL` (for example `https://sanitec.example.edu` or
+`http://localhost/sanitec/web`, without a trailing slash) is the public base
+URL encoded in the sanitary-facility QR codes. It is required in production;
+only in `dev` does the app fall back to the current request host.
+
 For an explicitly selected `dev` environment only, the database config retains
 the XAMPP defaults (`127.0.0.1`, database `sanitec`, user `root`, empty
 password) when the corresponding variables are not set. Do not use these

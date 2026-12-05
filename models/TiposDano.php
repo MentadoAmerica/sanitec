@@ -44,6 +44,7 @@ class TiposDano extends \yii\db\ActiveRecord
             [['prioridad_default'], 'default', 'value' => 'normal'],
             [['estado'], 'default', 'value' => 1],
             [['nombre', 'descripcion'], 'trim'],
+            [['nombre'], 'filter', 'filter' => [NormalizaTexto::class, 'mayusculas'], 'skipOnEmpty' => false],
             [['nombre'], 'required', 'message' => 'El nombre es obligatorio.'],
             [['descripcion'], 'string', 'max' => 1000],
             [['estado'], 'in', 'range' => [0, 1]],

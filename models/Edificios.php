@@ -37,6 +37,7 @@ class Edificios extends \yii\db\ActiveRecord
         return [
             [['descripcion', 'ubicacion'], 'default', 'value' => null],
             [['estado'], 'default', 'value' => 1],
+            [['nombre'], 'filter', 'filter' => [NormalizaTexto::class, 'mayusculas'], 'skipOnEmpty' => false],
             [['nombre'], 'required'],
             [['descripcion'], 'string'],
             [['estado'], 'integer'],

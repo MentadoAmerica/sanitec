@@ -61,15 +61,23 @@ class Sanitarios extends \yii\db\ActiveRecord
         return [
             [['tipo', 'ubicacion'], 'default', 'value' => null],
             [['estado'], 'default', 'value' => 1],
+            [['nombre', 'ubicacion'], 'filter', 'filter' => [NormalizaTexto::class, 'mayusculas'], 'skipOnEmpty' => false],
             [['id_edificio', 'nombre'], 'required'],
             [['id_edificio', 'estado'], 'integer'],
             [['nombre'], 'string', 'max' => 100],
             [['tipo'], 'string', 'max' => 50],
-            [['ubicacion', 'codigo_qr'], 'string', 'max' => 255],
-            [['codigo_qr'], 'required'],
-            [['codigo_qr'], 'unique'],
+            [['ubicacion'], 'string', 'max' => 255],
+            // el token QR se genera automáticamente (beforeValidate) y no se asigna desde formularios
+            [['!codigo_qr'], 'string', 'max' => 255],
+            [['!codigo_qr'], 'unique'],
             [['id_edificio'], 'exist', 'skipOnError' => true, 'targetClass' => Edificios::class, 'targetAttribute' => ['id_edificio' => 'id_edificio']],
         ];
+    }
+
+    /** URL absoluta de la encuesta pública que codifica el QR; null si falta la URL base configurada. */
+    public function getUrlEncuesta(): ?string
+    {
+        return QrSanitario::urlEncuesta((string) $this->codigo_qr);
     }
 
     /**
@@ -83,7 +91,7 @@ class Sanitarios extends \yii\db\ActiveRecord
             'nombre' => 'Nombre',
             'tipo' => 'Tipo',
             'ubicacion' => 'Ubicacion',
-            'codigo_qr' => 'Codigo Qr',
+            'codigo_qr' => 'Código QR',
             'estado' => 'Estado',
         ];
     }

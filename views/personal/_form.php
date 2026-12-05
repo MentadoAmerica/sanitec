@@ -53,6 +53,7 @@ foreach ($usuariosDisponibles as $u) {
             <?= $form->field($model, 'identificador')->textInput([
                 'maxlength' => true,
                 'placeholder' => 'Número de tarjeta institucional',
+                'class' => 'form-control text-uppercase',
             ])->hint('Es el identificador que se leerá al registrar entrada y salida del servicio.') ?>
         </div>
         <div class="col-12">

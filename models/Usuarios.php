@@ -15,6 +15,7 @@ class Usuarios extends ActiveRecord
     public function rules()
 {
     return [
+        [['nombre', 'apellidos'], 'filter', 'filter' => [NormalizaTexto::class, 'mayusculas'], 'skipOnEmpty' => false],
         [['id_rol', 'nombre', 'apellidos', 'correo'], 'required',
             'message' => 'Este campo es obligatorio.'],
         [['id_rol'], 'integer'],

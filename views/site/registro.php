@@ -60,12 +60,14 @@ $this->title = 'Crear cuenta';
                                 'maxlength' => true,
                                 'autofocus' => true,
                                 'autocomplete' => 'given-name',
+                                'class' => 'form-control text-uppercase',
                             ]) ?>
                         </div>
                         <div class="col-sm-6">
                             <?= $form->field($model, 'apellidos')->textInput([
                                 'maxlength' => true,
                                 'autocomplete' => 'family-name',
+                                'class' => 'form-control text-uppercase',
                             ]) ?>
                         </div>
                     </div>

@@ -44,6 +44,7 @@ public $imagenFile;
             [['descripcion', 'unidad_medida', 'costo_unitario'], 'default', 'value' => null],
             [['stock_minimo'], 'default', 'value' => 0.00],
             [['estado'], 'default', 'value' => 1],
+            [['nombre'], 'filter', 'filter' => [NormalizaTexto::class, 'mayusculas'], 'skipOnEmpty' => false],
             [['nombre'], 'required'],
             [['descripcion'], 'string'],
             [['stock_actual', 'stock_minimo', 'costo_unitario'], 'number'],

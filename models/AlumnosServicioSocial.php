@@ -41,15 +41,24 @@ class AlumnosServicioSocial extends \yii\db\ActiveRecord
     public function rules()
 {
     return [
-        [['id_usuario'], 'required',
-            'message' => 'Debes vincular una cuenta de usuario.'],
+        // ===== nombre y apellidos: obligatorios, en mayúsculas (los alumnos pueden no tener cuenta) =====
+        ...(Esquema::tieneColumna('alumnos_servicio_social', 'nombre') ? [
+            [['nombre', 'apellidos'], 'filter', 'filter' => [NormalizaTexto::class, 'mayusculas'], 'skipOnEmpty' => false],
+            [['nombre', 'apellidos'], 'required', 'message' => 'Este dato es obligatorio.'],
+            [['nombre', 'apellidos'], 'string', 'max' => 100, 'tooLong' => 'Máximo {max} caracteres.'],
+        ] : []),
+
+        // ===== cuenta vinculada: opcional (cuenta compartida de Servicio Social) =====
+        [['id_usuario'], 'default', 'value' => null],
         [['id_usuario', 'estado'], 'integer'],
         [['id_usuario'], 'exist',
             'targetClass' => Usuarios::class,
             'targetAttribute' => 'id_usuario',
+            'skipOnEmpty' => true,
             'message' => 'La cuenta seleccionada no existe.',
         ],
         [['id_usuario'], 'unique',
+            'skipOnEmpty' => true,
             'message' => 'Esta cuenta ya tiene un registro de alumno asignado.',
         ],
 
@@ -69,18 +78,26 @@ class AlumnosServicioSocial extends \yii\db\ActiveRecord
             'message' => 'Esta matrícula ya está registrada por otro alumno.',
         ],
 
-        // ===== PIN: exactamente 6 dígitos numéricos, opcional en el form =====
-        // (si se deja vacío, beforeSave() lo genera automáticamente)
+        // ===== PIN: los nuevos o modificados tienen exactamente 6 dígitos; los anteriores (4 a 10) siguen siendo válidos =====
+        // (si se deja vacío, beforeValidate() conserva el existente o genera uno automáticamente)
         [['pin'], 'trim'],
         [['pin'], 'match',
             'pattern' => '/^[0-9]{6}$/',
             'skipOnEmpty' => true,
+            'when' => fn ($m) => $m->isNewRecord || $m->isAttributeChanged('pin'),
             'message' => 'El PIN debe tener exactamente 6 dígitos numéricos.',
+        ],
+        [['pin'], 'match',
+            'pattern' => '/^[0-9]{4,' . PinAlumno::LONGITUD_MAXIMA . '}$/',
+            'skipOnEmpty' => true,
+            'when' => fn ($m) => !$m->isNewRecord && !$m->isAttributeChanged('pin'),
+            'message' => 'El PIN guardado no tiene un formato válido; genera uno nuevo.',
         ],
         [['pin'], 'unique',
             'skipOnEmpty' => true,
             'message' => 'Este PIN ya está asignado a otro alumno. Intenta con otro.',
         ],
+        [['regenerarPin'], 'boolean'],
     ];
 }
 
