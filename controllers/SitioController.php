@@ -8,9 +8,9 @@ use Yii;
 use app\models\ContactForm;
 use app\models\LoginForm;
 use app\models\Materiales;
-use app\models\RegistroForm;
 use app\models\Sanitarios;
 use app\models\Servicios;
+use app\models\EstadisticasAdministrador;
 use yii\captcha\CaptchaAction;
 use yii\filters\AccessControl;
 use yii\filters\VerbFilter;
@@ -18,6 +18,7 @@ use yii\base\Security;
 use yii\mail\MailerInterface;
 use yii\web\Controller;
 use yii\web\ErrorAction;
+use yii\web\NotFoundHttpException;
 use yii\web\Response;
 use app\models\AlumnosServicioSocial;
 use app\models\Personal;
@@ -108,6 +109,27 @@ class SitioController extends Controller
         default:
             return $this->render('index');
     }
+}
+
+public function actionEstadisticas(): string
+{
+    if (!\app\models\AccesoRol::esAdmin()) {
+        throw new ForbiddenHttpException('Solo el administrador puede consultar las estadísticas.');
+    }
+
+    $periodo = Yii::$app->request->get('periodo', 'mes');
+    $desde = Yii::$app->request->get('desde');
+    $hasta = Yii::$app->request->get('hasta');
+    if (!is_string($periodo) || ($desde !== null && !is_string($desde)) || ($hasta !== null && !is_string($hasta))) {
+        throw new \yii\web\BadRequestHttpException('El periodo seleccionado no es válido.');
+    }
+
+    $filtros = EstadisticasAdministrador::resolverPeriodo($periodo, $desde, $hasta);
+
+    return $this->render('estadisticas', [
+        'filtros' => $filtros,
+        'datos' => (new EstadisticasAdministrador($filtros))->obtener(),
+    ]);
 }
 
 private function getServicioSocialData(User $identity): array
@@ -512,23 +534,7 @@ $reportesRMRecientes = $db->createCommand(
 
     public function actionRegistro(): Response|string
     {
-        if (!Yii::$app->user->isGuest) {
-            return $this->goHome();
-        }
-
-        $this->layout = 'main-login';
-        $model = new RegistroForm();
-
-        if ($model->load($this->request->post()) && $model->registrar()) {
-            Yii::$app->session->setFlash(
-                'success',
-                'Tu cuenta se creó correctamente. Ya puedes iniciar sesión.',
-            );
-
-            return $this->redirect(['login']);
-        }
-
-        return $this->render('registro', ['model' => $model]);
+        throw new NotFoundHttpException('El registro público de cuentas no está disponible.');
     }
 
     /**

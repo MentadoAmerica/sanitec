@@ -35,9 +35,6 @@ $this->title = 'My Application';
                         ['class' => 'btn public-button-primary', 'encode' => false],
                     ) ?>
                 </div>
-                <p class="public-note">
-                    ¿Aún no tienes cuenta? <?= Html::a('Regístrate aquí', ['/site/registro']) ?>.
-                </p>
             <?php else: ?>
                 <div class="public-signed-in">
                     <i class="bi bi-check-circle me-2" aria-hidden="true"></i>

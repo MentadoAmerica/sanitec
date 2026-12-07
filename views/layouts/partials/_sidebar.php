@@ -31,6 +31,11 @@ if (Yii::$app->user->isGuest) {
             'icon' => 'bi-speedometer2',
         ],
         [
+            'label' => 'Estadísticas',
+            'url' => ['/site/estadisticas'],
+            'icon' => 'bi-bar-chart-line',
+        ],
+        [
             'label' => 'Usuarios - Roles',
             'icon' => 'bi-gear',
             'children' => [

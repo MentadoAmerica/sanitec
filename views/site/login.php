@@ -72,10 +72,10 @@ $labelOptions = ['class' => 'form-label fw-semibold small'];
                             'options' => ['class' => 'mb-0'],
                             'inputOptions' => [
                                 'class' => 'form-control',
-                                'placeholder' => 'admin',
+                                'placeholder' => 'correo@ejemplo.com',
                                 'autofocus' => true,
                             ],
-                        ])->textInput()->label('Usuario', $labelOptions) ?>
+                        ])->textInput()->label('Correo electrónico', $labelOptions) ?>
                     </div>
 
                     <div class="mb-4">
@@ -102,11 +102,6 @@ $labelOptions = ['class' => 'form-label fw-semibold small'];
                     </div>
 
                     <?php ActiveForm::end(); ?>
-
-                    <div class="text-body-secondary text-center mt-4 small">
-                        ¿Aún no tienes cuenta?
-                        <?= Html::a('Regístrate aquí', ['/site/registro'], ['class' => 'fw-semibold']) ?>
-                    </div>
 
                 </div>
             </div>
