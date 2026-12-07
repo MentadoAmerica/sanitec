@@ -5315,3 +5315,452 @@ body.monitor-body {
     outline: 2px solid #7b1e2f;
     outline-offset: 2px;
 }
+
+/* lista de sanitarios dentro de una ronda en la vista admin */
+.ronda-sanitarios-lista {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.ronda-sanitario-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    background: #faf5ee;
+    border: 1px solid #e6dcd6;
+    border-radius: 6px;
+    font-size: .82rem;
+}
+
+.ronda-sanitario-item .btn-action-view {
+    padding: 1px 5px;
+    font-size: .75rem;
+}
+
+
+/* ============================================
+   calendario semanal de rondas
+   ============================================ */
+
+.calendario-nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+}
+
+.calendario-titulo {
+    text-align: center;
+    flex: 1;
+    min-width: 200px;
+}
+
+.calendario-titulo strong {
+    color: #2c1e22;
+    font-size: 1.1rem;
+}
+
+.calendario-semana {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(180px, 1fr));
+    gap: 10px;
+    overflow-x: auto;
+    padding-bottom: 8px;
+}
+
+@media (max-width: 1400px) {
+    .calendario-semana {
+        grid-template-columns: repeat(7, minmax(160px, 1fr));
+    }
+}
+
+.calendario-dia {
+    background: #fbf8f3;
+    border: 1px solid #e6dcd6;
+    border-radius: 10px;
+    min-height: 200px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.calendario-dia-hoy {
+    border: 2px solid #7b1e2f;
+    box-shadow: 0 4px 12px rgba(123, 30, 47, 0.12);
+}
+
+.calendario-dia-pasado {
+    background: #f5efe6;
+    opacity: 0.85;
+}
+
+.calendario-dia-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 12px;
+    background: #f2ebe3;
+    border-bottom: 1px solid #e6dcd6;
+}
+
+.calendario-dia-hoy .calendario-dia-header {
+    background: #7b1e2f;
+    color: #fff;
+}
+
+.calendario-dia-nombre {
+    font-size: .8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: #5a1522;
+}
+
+.calendario-dia-hoy .calendario-dia-nombre {
+    color: #fff;
+}
+
+.calendario-dia-num {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #2c1e22;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.calendario-dia-hoy .calendario-dia-num {
+    color: #fff;
+}
+
+.calendario-hoy-badge {
+    background: #fff;
+    color: #7b1e2f;
+    font-size: .6rem;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 8px;
+    letter-spacing: .05em;
+}
+
+.calendario-vacio {
+    padding: 14px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    justify-content: center;
+    align-items: center;
+    flex: 1;
+}
+
+.calendario-add-mini {
+    display: inline-flex;
+    width: 30px;
+    height: 30px;
+    align-items: center;
+    justify-content: center;
+    border: 1px dashed #d6c8c1;
+    border-radius: 50%;
+    color: #b8a99f;
+    text-decoration: none;
+    transition: all .15s;
+}
+
+.calendario-add-mini:hover {
+    border-color: #7b1e2f;
+    color: #7b1e2f;
+    background: #faf5ee;
+    text-decoration: none;
+}
+
+.calendario-turno {
+    padding: 10px 10px 4px;
+    border-bottom: 1px solid #f0e8e2;
+}
+
+.calendario-turno:last-child {
+    border-bottom: none;
+}
+
+.calendario-turno-titulo {
+    font-size: .72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: #5a1522;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.calendario-bloque {
+    background: #fff;
+    border: 1px solid #e6dcd6;
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+}
+
+.calendario-bloque-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 6px;
+    gap: 6px;
+}
+
+.calendario-bloque-header strong {
+    color: #2c1e22;
+    font-size: .88rem;
+}
+
+.calendario-add-btn {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: #f2ebe3;
+    border: 1px solid #e6dcd6;
+    color: #5a1522;
+    font-size: .8rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    transition: all .15s;
+}
+
+.calendario-add-btn:hover {
+    background: #7b1e2f;
+    border-color: #7b1e2f;
+    color: #fff;
+}
+
+.calendario-sanitarios {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.calendario-sanitario-chip {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #faf5ee;
+    border-radius: 5px;
+    padding: 4px 8px;
+    font-size: .78rem;
+    gap: 4px;
+}
+
+.calendario-sanitario-nombre {
+    color: #2c1e22;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.calendario-chip-remove {
+    background: none;
+    border: none;
+    color: #a88a7a;
+    cursor: pointer;
+    padding: 0 2px;
+    font-size: .7rem;
+    line-height: 1;
+    flex-shrink: 0;
+    transition: color .15s;
+}
+
+.calendario-chip-remove:hover {
+    color: #e85d75;
+}
+
+/* modal agregar sanitarios */
+.modal-lista-sanitarios {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+.modal-sanitario-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid #e6dcd6;
+    border-radius: 6px;
+    cursor: pointer;
+    background: #fff;
+    font-size: .88rem;
+    transition: border-color .15s, background .15s;
+}
+
+.modal-sanitario-item:hover {
+    border-color: #b8a99f;
+    background: #faf5ee;
+}
+
+.modal-sanitario-item:has(input:checked) {
+    border-color: #7b1e2f;
+    background: #fbeaee;
+}
+
+.modal-sanitario-item input {
+    accent-color: #7b1e2f;
+}
+
+
+/* ============================================
+   historial de rondas
+   ============================================ */
+
+.historial-filtros {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    flex-wrap: wrap;
+    background: #fbf8f3;
+    border: 1px solid #e6dcd6;
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin-bottom: 16px;
+}
+
+.historial-filtros-fechas {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.historial-filtros-fechas > div {
+    display: flex;
+    flex-direction: column;
+    min-width: 160px;
+}
+
+.historial-filtros-fechas .form-label {
+    font-size: .78rem;
+    font-weight: 600;
+    color: #5a1522;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    margin-bottom: 4px;
+}
+
+.historial-filtros-fechas .form-control {
+    font-size: .88rem;
+    padding: .45rem .7rem;
+    border-radius: 6px;
+    border: 1px solid #e6dcd6;
+    background: #fffdf9;
+}
+
+.historial-filtros-fechas .form-control:focus {
+    border-color: #7b1e2f;
+    box-shadow: 0 0 0 2px rgba(123, 30, 47, .12);
+}
+
+.historial-filtros-atajos {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.historial-filtros-atajos .btn-tab-admin {
+    font-size: .8rem;
+    padding: 6px 14px;
+}
+
+/* ===== franja de fecha dentro de la tabla ===== */
+
+.historial-tabla tbody .historial-fecha-row td {
+    background: linear-gradient(90deg, #f2ebe3 0%, #fbf8f3 100%);
+    padding: 10px 14px;
+    border-top: 2px solid #7b1e2f;
+    border-bottom: 1px solid #e6dcd6;
+}
+
+.historial-tabla tbody .historial-fecha-row:first-child td {
+    border-top: none;
+}
+
+.historial-fecha-contenido {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.historial-fecha-texto {
+    font-weight: 700;
+    font-size: .95rem;
+    color: #5a1522;
+    letter-spacing: .02em;
+    text-transform: capitalize;
+}
+
+.historial-fecha-texto .bi {
+    color: #7b1e2f;
+}
+
+.historial-fecha-stats {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.historial-fecha-stats .admin-badge {
+    font-size: .72rem;
+    padding: 3px 9px;
+}
+
+/* fila normal de ronda debajo de cada franja */
+.historial-tabla tbody tr:not(.historial-fecha-row) td {
+    padding: 10px 14px;
+    border-bottom: 1px solid #f0e8e2;
+    vertical-align: middle;
+}
+
+.historial-tabla tbody tr:not(.historial-fecha-row):hover td {
+    background-color: #faf5ee;
+}
+
+/* compactar un poco las celdas */
+.historial-tabla tbody tr:not(.historial-fecha-row) .fw-semibold {
+    font-size: .9rem;
+    color: #2c1e22;
+}
+
+.historial-tabla tbody tr:not(.historial-fecha-row) .admin-muted-count {
+    font-size: .75rem;
+}
+
+/* responsive: en pantallas chicas permitir scroll horizontal */
+@media (max-width: 768px) {
+    .historial-filtros {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .historial-filtros-fechas > div {
+        min-width: 0;
+        flex: 1;
+    }
+    .historial-filtros-atajos {
+        justify-content: flex-start;
+    }
+}

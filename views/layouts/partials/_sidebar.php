@@ -2,15 +2,6 @@
 use yii\helpers\Html;
 use yii\helpers\Url;
 
-/**
- * devuelve los items del menu segun el estado de sesion y el rol.
- * roles (id_rol):
- *   1 = administrador
- *   2 = servicio social
- *   3 = personal operativo (intendentes)
- *   4 = almacen
- *   5 = usuario general
- */
 $menuItems = [];
 
 if (Yii::$app->user->isGuest) {
@@ -22,116 +13,121 @@ if (Yii::$app->user->isGuest) {
     $rol = (int) (Yii::$app->user->identity->id_rol ?? 0);
 
     switch ($rol) {
-       case 1: // administrador
-    $menuItems = [
-        
-        [
-            'label' => 'Dashboard',
-            'url' => ['/site/index'],
-            'icon' => 'bi-speedometer2',
-        ],
-        [
-            'label' => 'Estadísticas',
-            'url' => ['/site/estadisticas'],
-            'icon' => 'bi-bar-chart-line',
-        ],
-        [
-            'label' => 'Usuarios - Roles',
-            'icon' => 'bi-gear',
-            'children' => [
-                ['label' => 'Usuarios y roles', 'url' => ['/usuarios/index'], 'icon' => 'bi-people'],
-                ['label' => 'Catálogo de roles', 'url' => ['/roles/index'], 'icon' => 'bi-list'],
-            ],
-        ],
-        [
-            'label' => 'Operación',
-            'icon' => 'bi-clipboard-check',
-            'children' => [
-                ['label' => 'Reportes e incidencias', 'url' => ['/reportes/index'], 'icon' => 'bi-exclamation-triangle'],
-                ['label' => 'Reportes especiales', 'url' => ['/reportes-especiales/index'], 'icon' => 'bi-tools'],
-                ['label' => 'Seguimiento de servicios', 'url' => ['/servicios/index'], 'icon' => 'bi-clock-history'],
-            ],
-        ],
-        [
-            'label' => 'Servicio Social',
-            'icon' => 'bi-mortarboard',
-            'children' => [
-                ['label' => 'Turnos de Servicio Social', 'url' => ['/horarios-servicio-social/index'], 'icon' => 'bi-calendar-week'],
-                ['label' => 'Rondas del día', 'url' => ['/rondas-programadas/index'], 'icon' => 'bi-list-check'],
-                ['label' => 'Programar rondas', 'url' => ['/rondas-programadas/create'], 'icon' => 'bi-signpost-split'],
-                ['label' => 'Alumnos de Servicio Social', 'url' => ['/alumnos-servicio-social/index'], 'icon' => 'bi-people'],
-            ],
-        ],
-        [
-            'label' => 'Personal y horarios',
-            'icon' => 'bi-person-badge',
-            'children' => [
-                ['label' => 'Personal de limpieza', 'url' => ['/personal/index'], 'icon' => 'bi-person-badge'],
-                ['label' => 'Horarios de intendencia', 'url' => ['/horarios-personal/index'], 'icon' => 'bi-calendar-week'],
-            ],
-        ],
-        [
-            'label' => 'Inventario',
-            'icon' => 'bi-box-seam',
-            'children' => [
-                ['label' => 'Materiales', 'url' => ['/materiales/index'], 'icon' => 'bi-box-seam'],
-                ['label' => 'Solicitudes de insumos', 'url' => ['/solicitudes-abastecimiento/index'], 'icon' => 'bi-box-arrow-in-down'],
-            ],
-        ],
-        [
-            'label' => 'Infraestructura',
-            'icon' => 'bi-building',
-            'children' => [
-                ['label' => 'Edificios', 'url' => ['/edificios/index'], 'icon' => 'bi-building'],
-                ['label' => 'Sanitarios', 'url' => ['/sanitarios/index'], 'icon' => 'bi-door-open'],
-            ],
-        ],
-       [
-    'label' => 'Encuestas',
-    'icon' => 'bi-emoji-smile',
-    'children' => [
-        ['label' => 'Respuestas recibidas', 'url' => ['/evaluaciones-satisfaccion/index'], 'icon' => 'bi-chat-square-text'],
-        ['label' => 'Preguntas de satisfacción', 'url' => ['/evaluaciones-satisfaccion/preguntas'], 'icon' => 'bi-emoji-smile'],
-    ],
-],
-[
-    'label' => 'Cuestionarios de verificación',
-    'icon' => 'bi-list-check',
-    'children' => [
-        ['label' => 'Secciones del cuestionario', 'url' => ['/secciones-verificacion/index'], 'icon' => 'bi-layout-three-columns'],
-        ['label' => 'Preguntas y opciones', 'url' => ['/preguntas-verificacion/index'], 'icon' => 'bi-list-check'],
-        ['label' => 'Tipos de daños especiales', 'url' => ['/tipos-dano/index'], 'icon' => 'bi-tools'],
-        ['label' => 'Tipos de reporte', 'url' => ['/tipos-reporte/index'], 'icon' => 'bi-tags'],
-    ],
-],
-    ];
-    break;
+        case 1: // administrador
+            $menuItems = [
+                [
+                    'label' => 'Dashboard',
+                    'url' => ['/site/index'],
+                    'icon' => 'bi-speedometer2',
+                ],
+                [
+                    'label' => 'Estadísticas',
+                    'url' => ['/site/estadisticas'],
+                    'icon' => 'bi-bar-chart-line',
+                ],
+                [
+                    'label' => 'Usuarios - Roles',
+                    'icon' => 'bi-gear',
+                    'children' => [
+                        ['label' => 'Usuarios y roles', 'url' => ['/usuarios/index'], 'icon' => 'bi-people'],
+                        ['label' => 'Catálogo de roles', 'url' => ['/roles/index'], 'icon' => 'bi-list'],
+                    ],
+                ],
+                [
+                    'label' => 'Operación',
+                    'icon' => 'bi-clipboard-check',
+                    'children' => [
+                        ['label' => 'Reportes e incidencias', 'url' => ['/reportes/index'], 'icon' => 'bi-exclamation-triangle'],
+                        ['label' => 'Reportes especiales', 'url' => ['/reportes-especiales/index'], 'icon' => 'bi-tools'],
+                        ['label' => 'Seguimiento de servicios', 'url' => ['/servicios/index'], 'icon' => 'bi-clock-history'],
+                    ],
+                ],
+                [
+                    'label' => 'Servicio Social',
+                    'icon' => 'bi-mortarboard',
+                    'children' => [
+                        ['label' => 'Alumnos de Servicio Social', 'url' => ['/alumnos-servicio-social/index'], 'icon' => 'bi-people'],
+                        ['label' => 'Turnos de Servicio Social', 'url' => ['/horarios-servicio-social/index'], 'icon' => 'bi-calendar-week'],
+                        ['label' => 'Rondas programadas', 'url' => ['/rondas-programadas/index'], 'icon' => 'bi-signpost-split'],
+                        ['label' => 'Historial de rondas', 'url' => ['/rondas-programadas/historial'], 'icon' => 'bi-clock-history'],
+                    ],
+                ],
+                [
+                    'label' => 'Personal y horarios',
+                    'icon' => 'bi-person-badge',
+                    'children' => [
+                        ['label' => 'Personal de limpieza', 'url' => ['/personal/index'], 'icon' => 'bi-person-badge'],
+                     //   ['label' => 'Horarios de intendencia', 'url' => ['/horarios-personal/index'], 'icon' => 'bi-calendar-week'],
+                    ],
+                ],
+                [
+                    'label' => 'Inventario',
+                    'icon' => 'bi-box-seam',
+                    'children' => [
+                        ['label' => 'Materiales', 'url' => ['/materiales/index'], 'icon' => 'bi-box-seam'],
+                     //   ['label' => 'Solicitudes de insumos', 'url' => ['/solicitudes-abastecimiento/index'], 'icon' => 'bi-box-arrow-in-down'],
+                    ],
+                ],
+                [
+                    'label' => 'Infraestructura',
+                    'icon' => 'bi-building',
+                    'children' => [
+                        ['label' => 'Edificios', 'url' => ['/edificios/index'], 'icon' => 'bi-building'],
+                        ['label' => 'Sanitarios', 'url' => ['/sanitarios/index'], 'icon' => 'bi-door-open'],
+                    ],
+                ],
+                [
+                    'label' => 'Encuestas',
+                    'icon' => 'bi-emoji-smile',
+                    'children' => [
+                        ['label' => 'Respuestas recibidas', 'url' => ['/evaluaciones-satisfaccion/index'], 'icon' => 'bi-chat-square-text'],
+                        ['label' => 'Preguntas de satisfacción', 'url' => ['/evaluaciones-satisfaccion/preguntas'], 'icon' => 'bi-emoji-smile'],
+                    ],
+                ],
+                [
+                    'label' => 'Cuestionarios de verificación',
+                    'icon' => 'bi-list-check',
+                    'children' => [
+                        ['label' => 'Secciones del cuestionario', 'url' => ['/secciones-verificacion/index'], 'icon' => 'bi-layout-three-columns'],
+                        ['label' => 'Preguntas y opciones', 'url' => ['/preguntas-verificacion/index'], 'icon' => 'bi-list-check'],
+                    ],
+                ],
+                [
+                    'label' => 'Tipos de reporte',
+                    'icon' => 'bi-tags',
+                    'children' => [
+                        ['label' => 'Tipos de daños especiales', 'url' => ['/tipos-dano/index'], 'icon' => 'bi-tools'],
+                        ['label' => 'Tipos de reporte', 'url' => ['/tipos-reporte/index'], 'icon' => 'bi-tags'],
+                    ],
+                ],
+            ];
+            break;
 
-      case 2:
-    $menuItems = [
-        ['label' => 'Seguimiento',         'url' => ['/site/index'],                'icon' => 'bi-speedometer2'],
-        ['label' => 'Rondas del día',      'url' => ['/rondas-programadas/index'], 'icon' => 'bi-signpost-split'],
-        ['label' => 'Mis verificaciones',  'url' => ['/verificaciones/index'],     'icon' => 'bi-clock-history'],
-        ['label' => 'Reportes',            'url' => ['/reportes/index'],           'icon' => 'bi-exclamation-triangle'],
-    ];
-    break;
+        case 2: // servicio social
+            $menuItems = [
+                ['label' => 'Seguimiento', 'url' => ['/site/index'], 'icon' => 'bi-speedometer2'],
+                ['label' => 'Rondas del día', 'url' => ['/rondas-programadas/index'], 'icon' => 'bi-signpost-split'],
+                ['label' => 'Mis verificaciones', 'url' => ['/verificaciones/index'], 'icon' => 'bi-clock-history'],
+                ['label' => 'Reportes', 'url' => ['/reportes/index'], 'icon' => 'bi-exclamation-triangle'],
+            ];
+            break;
 
         case 3: // intendente
             $menuItems = [
-                ['label' => 'Inicio',    'url' => ['/site/index'],                'icon' => 'bi-speedometer2'],
-                ['label' => 'Reportes',  'url' => ['/reportes/index'],            'icon' => 'bi-exclamation-triangle'],
-                ['label' => 'Historial', 'url' => ['/reportes/index'],            'icon' => 'bi-clock-history'],
+                ['label' => 'Inicio', 'url' => ['/site/index'], 'icon' => 'bi-speedometer2'],
+                ['label' => 'Reportes', 'url' => ['/reportes/index'], 'icon' => 'bi-exclamation-triangle'],
+                ['label' => 'Historial', 'url' => ['/reportes/index'], 'icon' => 'bi-clock-history'],
             ];
             break;
 
         case 4: // almacen
             $menuItems = [
-                ['label' => 'Inicio',                 'url' => ['/site/index'],                                         'icon' => 'bi-speedometer2'],
-                ['label' => 'Catálogo de materiales', 'url' => ['/materiales/index'],                                 'icon' => 'bi-box-seam'],
-                ['label' => 'Entradas',               'url' => ['/movimientos-inventario/create', 'tipo' => 'entrada'], 'icon' => 'bi-box-arrow-in-down'],
-               ['label' => 'Salidas y entregas', 'url' => ['/movimientos-inventario/create-salida'], 'icon' => 'bi-box-arrow-up'],
-                ['label' => 'Solicitudes de insumos','url' => ['/solicitudes-abastecimiento/index'],                    'icon' => 'bi-clipboard-check'],
-                ['label' => 'Historial',              'url' => ['/movimientos-inventario/index'],                       'icon' => 'bi-clock-history'],
+                ['label' => 'Inicio', 'url' => ['/site/index'], 'icon' => 'bi-speedometer2'],
+                ['label' => 'Catálogo de materiales', 'url' => ['/materiales/index'], 'icon' => 'bi-box-seam'],
+                ['label' => 'Entradas', 'url' => ['/movimientos-inventario/create', 'tipo' => 'entrada'], 'icon' => 'bi-box-arrow-in-down'],
+                ['label' => 'Salidas y entregas', 'url' => ['/movimientos-inventario/create-salida'], 'icon' => 'bi-box-arrow-up'],
+                ['label' => 'Solicitudes de insumos', 'url' => ['/solicitudes-abastecimiento/index'], 'icon' => 'bi-clipboard-check'],
+                ['label' => 'Historial', 'url' => ['/movimientos-inventario/index'], 'icon' => 'bi-clock-history'],
             ];
             break;
 
@@ -142,7 +138,6 @@ if (Yii::$app->user->isGuest) {
     }
 }
 
-// contexto actual para decidir que item esta activo
 $currentController = Yii::$app->controller->id;
 $currentAction     = Yii::$app->controller->action->id ?? 'index';
 $currentTipo       = Yii::$app->request->get('tipo');
@@ -165,7 +160,7 @@ $currentTipo       = Yii::$app->request->get('tipo');
         <ul class="nav flex-column px-2">
             <?php foreach ($menuItems as $item):
 
-                // ===== item directo (sin hijos) =====
+                // item directo
                 if (empty($item['children'])) {
                     $ruta = $item['url'][0] ?? '';
                     $tipoItem = $item['url']['tipo'] ?? null;
@@ -193,9 +188,12 @@ $currentTipo       = Yii::$app->request->get('tipo');
                     continue;
                 }
 
-                // ===== grupo con hijos =====
+                // grupo con hijos
                 $hijoActivo = false;
                 foreach ($item['children'] as $hijo) {
+                    if (!isset($hijo['url'])) {
+                        continue;
+                    }
                     $partes = explode('/', trim($hijo['url'][0] ?? '', '/'));
                     $ctrlHijo = $partes[0] ?? '';
                     $accionHijo = $partes[1] ?? 'index';
@@ -222,6 +220,11 @@ $currentTipo       = Yii::$app->request->get('tipo');
                     <div class="collapse<?= $hijoActivo ? ' show' : '' ?>" id="<?= $grupoId ?>">
                         <ul class="nav flex-column nav-group-children">
                             <?php foreach ($item['children'] as $hijo):
+                                // saltar hijos mal formados (sin url)
+                                if (!isset($hijo['url'])) {
+                                    continue;
+                                }
+
                                 $partes = explode('/', trim($hijo['url'][0] ?? '', '/'));
                                 $ctrlHijo = $partes[0] ?? '';
                                 $accionHijo = $partes[1] ?? 'index';

@@ -4,6 +4,7 @@ use yii\helpers\Html;
 
 /** @var yii\web\View $this */
 /** @var app\models\Personal $model */
+/** @var array $cuentas */
 
 $this->title = 'Editar registro de personal';
 $this->params['breadcrumbs'][] = ['label' => 'Personal de limpieza', 'url' => ['index']];
@@ -24,6 +25,9 @@ $nombre = $model->usuario
     </header>
 
     <div class="admin-card">
-        <?= $this->render('_form', ['model' => $model]) ?>
+        <?= $this->render('_form', [
+            'model' => $model,
+            'cuentas' => $cuentas ?? [],
+        ]) ?>
     </div>
 </section>

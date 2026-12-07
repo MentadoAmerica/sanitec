@@ -6,6 +6,7 @@ use yii\helpers\Html;
 /** @var string|null $tipo */
 /** @var string|null $desde */
 /** @var string|null $hasta */
+/** @var callable $receptorTexto */
 
 $titulo = 'Movimientos de inventario';
 if ($tipo === 'entrada') $titulo .= ' · Entradas';
@@ -59,7 +60,7 @@ if ($desde || $hasta) {
                     <td><?= Html::encode($r['material']) ?></td>
                     <td><?= Html::encode(rtrim(rtrim(number_format((float) $r['cantidad'], 2, '.', ','), '0'), '.')) ?> <?= Html::encode($r['unidad_medida']) ?></td>
                     <td><?= Html::encode($r['edificio'] ?: '—') ?></td>
-                    <td><?= Html::encode($r['tipo_personal'] ? ucfirst($r['tipo_personal']) . ' · ' . $r['identificador'] : '—') ?></td>
+                    <td><?= Html::encode($receptorTexto($r) ?: '—') ?></td>
                 </tr>
             <?php endforeach; ?>
         </tbody>

@@ -296,93 +296,106 @@ public function actionStoreSalida()
     }
 }
 
-    public function actionExport()
-    {
-        $formato = $this->request->get('formato', 'csv');
-        $tipo = $this->request->get('tipo');
-        $desde = $this->request->get('desde');
-        $hasta = $this->request->get('hasta');
-        $idMaterial = $this->request->get('id_material');
+   public function actionExport()
+{
+    $formato = $this->request->get('formato', 'csv');
+    $tipo = $this->request->get('tipo');
+    $desde = $this->request->get('desde');
+    $hasta = $this->request->get('hasta');
+    $idMaterial = $this->request->get('id_material');
 
-        $query = MovimientosInventario::find()
-            ->alias('mi')
-            ->select([
-                'mi.id_movimiento',
-                'mi.tipo_movimiento',
-                'mi.cantidad',
-                'mi.fecha_hora',
-                'm.nombre AS material',
-                'm.unidad_medida',
-                'e.nombre AS edificio',
-                'p.tipo_personal',
-                'p.identificador',
-                'u.nombre AS usuario_nombre',
-                'u.apellidos AS usuario_apellidos',
-            ])
-            ->leftJoin(['m' => Materiales::tableName()], 'm.id_material = mi.id_material')
-            ->leftJoin(['e' => Edificios::tableName()], 'e.id_edificio = mi.id_edificio')
-            ->leftJoin(['p' => Personal::tableName()], 'p.id_personal = mi.id_personal_receptor')
-            ->leftJoin(['u' => '{{%usuarios}}'], 'u.id_usuario = mi.id_usuario_registra');
+    $query = MovimientosInventario::find()
+        ->alias('mi')
+        ->select([
+            'mi.id_movimiento',
+            'mi.tipo_movimiento',
+            'mi.cantidad',
+            'mi.fecha_hora',
+            'm.nombre AS material',
+            'm.unidad_medida',
+            'e.nombre AS edificio',
+            'p.nombre AS personal_nombre',
+            'p.apellidos AS personal_apellidos',
+            'p.tipo_personal',
+            'p.identificador',
+            'u.nombre AS usuario_nombre',
+            'u.apellidos AS usuario_apellidos',
+        ])
+        ->leftJoin(['m' => Materiales::tableName()], 'm.id_material = mi.id_material')
+        ->leftJoin(['e' => Edificios::tableName()], 'e.id_edificio = mi.id_edificio')
+        ->leftJoin(['p' => Personal::tableName()], 'p.id_personal = mi.id_personal_receptor')
+        ->leftJoin(['u' => '{{%usuarios}}'], 'u.id_usuario = mi.id_usuario_registra');
 
-        if ($tipo === 'entrada') {
-            $query->andWhere(['like', 'mi.tipo_movimiento', 'entrada']);
-        } elseif ($tipo === 'salida') {
-            $query->andWhere(['or',
-                ['like', 'mi.tipo_movimiento', 'entrega'],
-                ['like', 'mi.tipo_movimiento', 'salida'],
-            ]);
-        }
-        if (!empty($desde)) {
-            $query->andWhere(['>=', 'mi.fecha_hora', $desde . ' 00:00:00']);
-        }
-        if (!empty($hasta)) {
-            $query->andWhere(['<=', 'mi.fecha_hora', $hasta . ' 23:59:59']);
-        }
-        if (!empty($idMaterial)) {
-            $query->andWhere(['mi.id_material' => $idMaterial]);
-        }
-
-        $rows = $query->orderBy(['mi.fecha_hora' => SORT_DESC])->asArray()->all();
-
-        if ($formato === 'csv') {
-            $filename = 'movimientos_' . date('Ymd_His') . '.csv';
-            header('Content-Type: text/csv; charset=utf-8');
-            header('Content-Disposition: attachment; filename="' . $filename . '"');
-            $out = fopen('php://output', 'w');
-            fputs($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['ID', 'Fecha', 'Tipo', 'Material', 'Unidad', 'Cantidad', 'Edificio', 'Receptor', 'Registrado por']);
-            foreach ($rows as $r) {
-                $receptor = $r['tipo_personal']
-                    ? ucfirst($r['tipo_personal']) . ' · ' . $r['identificador']
-                    : '';
-                fputcsv($out, [
-                    $r['id_movimiento'],
-                    $r['fecha_hora'],
-                    $r['tipo_movimiento'],
-                    $r['material'],
-                    $r['unidad_medida'],
-                    $r['cantidad'],
-                    $r['edificio'],
-                    $receptor,
-                    trim(($r['usuario_nombre'] ?? '') . ' ' . ($r['usuario_apellidos'] ?? '')),
-                ]);
-            }
-            fclose($out);
-            exit;
-        }
-
-        if ($formato === 'pdf') {
-            $this->layout = 'main-login';
-            return $this->render('export-pdf', [
-                'rows' => $rows,
-                'tipo' => $tipo,
-                'desde' => $desde,
-                'hasta' => $hasta,
-            ]);
-        }
-
-        return $this->redirect(['index']);
+    if ($tipo === 'entrada') {
+        $query->andWhere(['like', 'mi.tipo_movimiento', 'entrada']);
+    } elseif ($tipo === 'salida') {
+        $query->andWhere(['or',
+            ['like', 'mi.tipo_movimiento', 'entrega'],
+            ['like', 'mi.tipo_movimiento', 'salida'],
+        ]);
     }
+    if (!empty($desde)) {
+        $query->andWhere(['>=', 'mi.fecha_hora', $desde . ' 00:00:00']);
+    }
+    if (!empty($hasta)) {
+        $query->andWhere(['<=', 'mi.fecha_hora', $hasta . ' 23:59:59']);
+    }
+    if (!empty($idMaterial)) {
+        $query->andWhere(['mi.id_material' => $idMaterial]);
+    }
+
+    $rows = $query->orderBy(['mi.fecha_hora' => SORT_DESC])->asArray()->all();
+
+    // helper para armar el nombre del receptor
+    $receptorTexto = function ($r) {
+        $nombre = trim((string) ($r['personal_nombre'] ?? '') . ' ' . (string) ($r['personal_apellidos'] ?? ''));
+        if ($nombre !== '') {
+            return $nombre;
+        }
+        // fallback si el personal aún no tiene nombre capturado
+        if (!empty($r['tipo_personal'])) {
+            return ucfirst($r['tipo_personal']) . ' · ' . ($r['identificador'] ?? '');
+        }
+        return '';
+    };
+
+    if ($formato === 'csv') {
+        $filename = 'movimientos_' . date('Ymd_His') . '.csv';
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        $out = fopen('php://output', 'w');
+        fputs($out, "\xEF\xBB\xBF");
+        fputcsv($out, ['ID', 'Fecha', 'Tipo', 'Material', 'Unidad', 'Cantidad', 'Edificio', 'Receptor', 'Registrado por']);
+        foreach ($rows as $r) {
+            fputcsv($out, [
+                $r['id_movimiento'],
+                $r['fecha_hora'],
+                $r['tipo_movimiento'],
+                $r['material'],
+                $r['unidad_medida'],
+                $r['cantidad'],
+                $r['edificio'],
+                $receptorTexto($r),
+                trim(($r['usuario_nombre'] ?? '') . ' ' . ($r['usuario_apellidos'] ?? '')),
+            ]);
+        }
+        fclose($out);
+        exit;
+    }
+
+    if ($formato === 'pdf') {
+        $this->layout = 'main-login';
+        return $this->render('export-pdf', [
+            'rows' => $rows,
+            'tipo' => $tipo,
+            'desde' => $desde,
+            'hasta' => $hasta,
+            'receptorTexto' => $receptorTexto,
+        ]);
+    }
+
+    return $this->redirect(['index']);
+}
 
     protected function findModel($id_movimiento)
     {
