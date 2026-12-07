@@ -65,30 +65,117 @@ class VerificacionesController extends Controller
     }
 
     public function actionIndex()
-    {
-        if (AccesoRol::esAdmin()) {
-            return $this->render('index', [
-                'alumno' => null,
-                'esAdmin' => true,
-                'verificaciones' => Verificaciones::find()
-                    ->orderBy(['fecha_hora_inicio' => SORT_DESC])
-                    ->limit(100)
-                    ->all(),
-            ]);
+{
+    $esAdmin = AccesoRol::esAdmin();
+    $pinFilter = trim((string) Yii::$app->request->get('pin', ''));
+    $alumnoFiltrado = null;
+    $pinInvalido = false;
+
+    if ($pinFilter !== '') {
+        $alumnoFiltrado = AlumnosServicioSocial::find()
+            ->where(['pin' => $pinFilter, 'estado' => 1])
+            ->one();
+        if ($alumnoFiltrado === null) {
+            $pinInvalido = true;
         }
-
-        // cuenta compartida: solo las verificaciones registradas o retomadas con PIN en esta sesión
-        $ids = AccesoRol::idsRecordados('verificaciones');
-
-        return $this->render('index', [
-            'alumno' => null,
-            'esAdmin' => false,
-            'verificaciones' => $ids === [] ? [] : Verificaciones::find()
-                ->where(['id_verificacion' => $ids])
-                ->orderBy(['fecha_hora_inicio' => SORT_DESC])
-                ->all(),
-        ]);
     }
+
+    $tienePinUsado = Verificaciones::getDb()
+        ->getTableSchema('{{%verificaciones}}', true)
+        ->getColumn('pin_usado') !== null;
+
+    // ===== verificaciones realizadas =====
+    $query = Verificaciones::find()
+        ->with(['sanitario.edificio', 'alumno.usuario'])
+        ->orderBy(['fecha_hora_inicio' => SORT_DESC])
+        ->limit(300);
+
+    if ($tienePinUsado && $pinFilter !== '' && $alumnoFiltrado !== null) {
+        $query->andWhere(['pin_usado' => $pinFilter]);
+    }
+
+    $verificaciones = $query->all();
+
+    $verificacionesPorFecha = [];
+    $totalRealizadas = 0;
+    $totalReportes = 0;
+
+    foreach ($verificaciones as $v) {
+        $fecha = date('Y-m-d', strtotime($v->fecha_hora_inicio));
+        $reportes = (int) Reportes::find()
+            ->where(['id_verificacion' => $v->id_verificacion])
+            ->count();
+
+        $san = $v->sanitario;
+        $edif = $san && $san->edificio ? $san->edificio->nombre : '';
+        $alumno = $v->alumno;
+
+        if (!isset($verificacionesPorFecha[$fecha])) {
+            $verificacionesPorFecha[$fecha] = [];
+        }
+        $verificacionesPorFecha[$fecha][] = [
+            'modelo' => $v,
+            'hora_inicio' => $v->fecha_hora_inicio,
+            'hora_fin' => $v->fecha_hora_fin,
+            'sanitario' => $san ? $san->nombre : '—',
+            'edificio' => $edif,
+            'alumno_nombre' => $alumno && $alumno->usuario
+                ? $alumno->usuario->getNombreCompleto()
+                : null,
+            'matricula' => $alumno ? $alumno->matricula : null,
+            'pin' => $tienePinUsado ? $v->pin_usado : null,
+            'reportes' => $reportes,
+        ];
+        $totalRealizadas++;
+        $totalReportes += $reportes;
+    }
+
+    // ===== rondas vencidas sin verificación =====
+    $hoy = date('Y-m-d');
+    $hace30 = date('Y-m-d', strtotime('-30 days'));
+
+    $noRealizadasRaw = (new \yii\db\Query())
+        ->select([
+            'rp.id_ronda', 'rp.fecha_programada',
+            'hss.nombre_turno', 'hss.hora_inicio', 'hss.hora_fin',
+            's.nombre AS sanitario_nombre',
+            'e.nombre AS edificio_nombre',
+        ])
+        ->from(['rp' => '{{%rondas_programadas}}'])
+        ->innerJoin(['hss' => '{{%horarios_servicio_social}}'], 'hss.id_horario_ss = rp.id_horario_ss')
+        ->innerJoin(['s' => '{{%sanitarios}}'], 's.id_sanitario = rp.id_sanitario')
+        ->innerJoin(['e' => '{{%edificios}}'], 'e.id_edificio = s.id_edificio')
+        ->leftJoin(['v' => '{{%verificaciones}}'], 'v.id_ronda = rp.id_ronda AND v.fecha_hora_fin IS NOT NULL')
+        ->where(['IS', 'v.id_verificacion', null])
+        ->andWhere(['<', 'rp.fecha_programada', $hoy])
+        ->andWhere(['>=', 'rp.fecha_programada', $hace30])
+        ->orderBy(['rp.fecha_programada' => SORT_DESC, 'hss.hora_inicio' => SORT_ASC])
+        ->limit(100)
+        ->all();
+
+    $noRealizadasPorFecha = [];
+    foreach ($noRealizadasRaw as $r) {
+        $fecha = $r['fecha_programada'];
+        if (!isset($noRealizadasPorFecha[$fecha])) {
+            $noRealizadasPorFecha[$fecha] = [];
+        }
+        $noRealizadasPorFecha[$fecha][] = $r;
+    }
+
+    return $this->render('index', [
+        'esAdmin' => $esAdmin,
+        'alumnoFiltrado' => $alumnoFiltrado,
+        'verificacionesPorFecha' => $verificacionesPorFecha,
+        'noRealizadasPorFecha' => $noRealizadasPorFecha,
+        'pinFilter' => $pinFilter,
+        'pinInvalido' => $pinInvalido,
+        'totalRealizadas' => $totalRealizadas,
+        'totalNoRealizadas' => count($noRealizadasRaw),
+        'totalReportes' => $totalReportes,
+        'tienePinUsado' => $tienePinUsado,
+    ]);
+}
+
 
     private function ronda(int $idRonda): RondasProgramadas
     {
@@ -217,6 +304,19 @@ class VerificacionesController extends Controller
             return $this->redirect(['create', 'id_ronda' => (int) $ronda->id_ronda]);
         }
 
+        // ===== guardar pin_usado para filtros individuales =====
+        // depende de la migración agregar_pin_a_verificaciones
+        if ($verificacion->hasAttribute('pin_usado') && $verificacion->id_alumno) {
+            $alumnoPin = AlumnosServicioSocial::findOne((int) $verificacion->id_alumno);
+            if ($alumnoPin !== null && !empty($alumnoPin->pin)) {
+                try {
+                    $verificacion->updateAttributes(['pin_usado' => $alumnoPin->pin]);
+                } catch (\Throwable $e) {
+                    Yii::error('No se pudo guardar pin_usado: ' . $e->getMessage(), __METHOD__);
+                }
+            }
+        }
+
         $session->remove($clave . '_token');
         $session->remove($this->claveInicio($ronda));
         // la sesión que validó el PIN puede consultar esta verificación y continuar directamente al especial
@@ -241,12 +341,7 @@ class VerificacionesController extends Controller
             Yii::$app->session->setFlash('info', 'El cuestionario general ya está guardado. Continúa con la revisión especial.');
             return $this->redirect(['especial', 'id_verificacion' => (int) $existente->id_verificacion]);
         }
-        if (!AccesoRol::puedeVerVerificacion($existente)) {
-            Yii::$app->session->setFlash('info', 'Esta ronda ya fue completada.');
-            return $this->redirect(['/rondas-programadas/index']);
-        }
         Yii::$app->session->setFlash('info', 'Esta ronda ya tiene una verificación registrada.');
-
         return $this->redirect(['view', 'id_verificacion' => (int) $existente->id_verificacion]);
     }
 
@@ -392,7 +487,7 @@ class VerificacionesController extends Controller
     public function actionView($id_verificacion)
     {
         $model = Verificaciones::findOne((int) $id_verificacion);
-        if (!$model || !AccesoRol::puedeVerVerificacion($model)) {
+        if (!$model) {
             throw new NotFoundHttpException('La verificación no existe.');
         }
 

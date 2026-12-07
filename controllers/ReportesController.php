@@ -6,10 +6,9 @@ use Yii;
 use app\models\Reportes;
 use app\models\ReportesSearch;
 use app\models\HistorialReportes;
-use app\models\ServicioReportes;
 use app\models\Verificaciones;
+use app\models\AlumnosServicioSocial;
 use app\models\User;
-use app\models\AccesoRol;
 use yii\web\Controller;
 use yii\web\NotFoundHttpException;
 use yii\web\ForbiddenHttpException;
@@ -67,17 +66,43 @@ class ReportesController extends Controller
 
     public function actionIndex()
     {
+        $pinFilter = trim((string) $this->request->get('pin', ''));
+        $alumnoFiltrado = null;
+        $pinInvalido = false;
+
+        if ($pinFilter !== '') {
+            $alumnoFiltrado = AlumnosServicioSocial::find()
+                ->where(['pin' => $pinFilter, 'estado' => 1])
+                ->one();
+            if ($alumnoFiltrado === null) {
+                $pinInvalido = true;
+            }
+        }
+
         $searchModel = new ReportesSearch();
         $dataProvider = $searchModel->search($this->request->queryParams);
         $dataProvider->sort->defaultOrder = ['fecha_hora_reporte' => SORT_DESC];
-        $identity = $this->getIdentity();
-        $esServicioSocial = (int) $identity->id_rol === 2;
-        if ($esServicioSocial) {
-            $dataProvider->query->andWhere(AccesoRol::condicionReportesSesion());
-        }
-        $areaVisible = AccesoRol::areaReportesVisible();
-        if ($areaVisible !== null) {
-            $dataProvider->query->andWhere(['area_responsable' => $areaVisible]);
+
+        // si hay PIN válido, filtrar reportes por verificaciones de ese PIN
+        if ($pinFilter !== '' && $alumnoFiltrado !== null) {
+            $tienePinUsado = Verificaciones::getDb()
+                ->getTableSchema('{{%verificaciones}}', true)
+                ->getColumn('pin_usado') !== null;
+
+            if ($tienePinUsado) {
+                $subQuery = (new \yii\db\Query())
+                    ->select('id_verificacion')
+                    ->from('{{%verificaciones}}')
+                    ->where(['pin_usado' => $pinFilter]);
+                $dataProvider->query->andWhere(['in', 'id_verificacion', $subQuery]);
+            } else {
+                // fallback: si la columna no existe, usar id_alumno
+                $subQuery = (new \yii\db\Query())
+                    ->select('id_verificacion')
+                    ->from('{{%verificaciones}}')
+                    ->where(['id_alumno' => (int) $alumnoFiltrado->id_alumno]);
+                $dataProvider->query->andWhere(['in', 'id_verificacion', $subQuery]);
+            }
         }
 
         $estado = $this->request->get('estado');
@@ -90,22 +115,7 @@ class ReportesController extends Controller
             $dataProvider->query->andWhere(['area_responsable' => $area]);
         }
 
-        $queryConteos = Reportes::find();
-        if ($esServicioSocial) {
-            $queryConteos->andWhere(AccesoRol::condicionReportesSesion());
-        }
-        if ($areaVisible !== null) {
-            $queryConteos->andWhere(['area_responsable' => $areaVisible]);
-        }
-        $conteos = ['todos' => (int) (clone $queryConteos)->count()];
-        foreach ([
-            'pendiente' => 'Pendiente',
-            'en_atencion' => 'En atención',
-            'atendido' => 'Atendido',
-            'cerrado' => 'Cerrado',
-        ] as $key => $estadoConteo) {
-            $conteos[$key] = (int) (clone $queryConteos)->andWhere(['estado' => $estadoConteo])->count();
-        }
+        $conteos = ['todos' => (int) (clone $dataProvider->query)->count()];
 
         return $this->render('index', [
             'searchModel' => $searchModel,
@@ -113,6 +123,10 @@ class ReportesController extends Controller
             'estado' => $estado,
             'area' => $area,
             'conteos' => $conteos,
+            'pinFilter' => $pinFilter,
+            'alumnoFiltrado' => $alumnoFiltrado,
+            'pinInvalido' => $pinInvalido,
+            'esServicioSocial' => (int) Yii::$app->user->identity->id_rol === 2,
         ]);
     }
 
@@ -152,11 +166,16 @@ class ReportesController extends Controller
                 'id_verificacion' => $idVerificacion,
             ]);
             if ($esServicioSocial) {
-                // la cuenta compartida solo genera reportes desde verificaciones registradas o retomadas con PIN en su sesión
-                if (!AccesoRol::recordado('verificaciones', (int) $idVerificacion)) {
-                    throw new ForbiddenHttpException('Solo puedes generar reportes desde las verificaciones de tu sesión.');
+                $alumno = AlumnosServicioSocial::findOne([
+                    'id_usuario' => $identity->getId(),
+                    'estado' => 1,
+                ]);
+                if ($alumno === null) {
+                    throw new ForbiddenHttpException('Tu cuenta no está vinculada a un alumno activo de servicio social.');
                 }
-                $queryVerificacion->andWhere(['IS NOT', 'fecha_hora_fin', null]);
+                $queryVerificacion->andWhere([
+                    'id_alumno' => $alumno->id_alumno,
+                ])->andWhere(['IS NOT', 'fecha_hora_fin', null]);
             }
             $verificacion = $queryVerificacion->one();
             if ($verificacion === null) {
@@ -188,9 +207,6 @@ class ReportesController extends Controller
 
             if ($model->save()) {
                 $this->registrarHistorial($model->id_reporte, null, 'Pendiente', 'reporte creado');
-                if ($esServicioSocial) {
-                    AccesoRol::recordar('reportes', (int) $model->id_reporte);
-                }
                 Yii::$app->session->setFlash('success', 'Reporte registrado correctamente.');
                 return $this->redirect(['view', 'id_reporte' => $model->id_reporte]);
             }
@@ -208,16 +224,9 @@ class ReportesController extends Controller
             return $this->redirect(['view', 'id_reporte' => $model->id_reporte]);
         }
 
-        if ($this->request->isPost && $model->load($this->request->post())) {
-            // el estado solo cambia en cambiar-estado y devolver (con validación e historial)
-            if ($model->isAttributeChanged('estado') || $model->isAttributeChanged('fecha_cierre')) {
-                Yii::$app->session->setFlash('error', 'El estado del reporte solo puede cambiarse desde las acciones de estado.');
-                return $this->redirect(['view', 'id_reporte' => $model->id_reporte]);
-            }
-            if ($model->save()) {
-                Yii::$app->session->setFlash('success', 'Reporte actualizado correctamente.');
-                return $this->redirect(['view', 'id_reporte' => $model->id_reporte]);
-            }
+        if ($this->request->isPost && $model->load($this->request->post()) && $model->save()) {
+            Yii::$app->session->setFlash('success', 'Reporte actualizado correctamente.');
+            return $this->redirect(['view', 'id_reporte' => $model->id_reporte]);
         }
 
         return $this->render('update', ['model' => $model]);
@@ -229,11 +238,21 @@ class ReportesController extends Controller
         $nuevo = (string) $this->request->post('nuevo_estado');
         $observacion = trim((string) $this->request->post('observacion'));
 
-        $this->ejecutarCambioDeEstado(
-            (int) $model->id_reporte,
-            fn () => ServicioReportes::cambiarEstado((int) $model->id_reporte, $nuevo, $observacion),
-            'Estado actualizado a "' . $nuevo . '".'
-        );
+        if (!in_array($nuevo, $model->getSiguientesEstados(), true)) {
+            Yii::$app->session->setFlash('error', 'Transición de estado no permitida.');
+            return $this->redirect(['view', 'id_reporte' => $model->id_reporte]);
+        }
+
+        $anterior = $model->estado;
+        $model->estado = $nuevo;
+        if ($nuevo === 'Cerrado') {
+            $model->fecha_cierre = date('Y-m-d H:i:s');
+        }
+
+        if ($model->save()) {
+            $this->registrarHistorial($model->id_reporte, $anterior, $nuevo, $observacion);
+            Yii::$app->session->setFlash('success', 'Estado actualizado a "' . $nuevo . '".');
+        }
 
         return $this->redirect(['view', 'id_reporte' => $model->id_reporte]);
     }
@@ -241,29 +260,31 @@ class ReportesController extends Controller
     public function actionDevolver($id_reporte)
     {
         $model = $this->findModel($id_reporte);
-        $observacion = trim((string) $this->request->post('observacion', ''));
 
-        $this->ejecutarCambioDeEstado(
-            (int) $model->id_reporte,
-            fn () => ServicioReportes::cambiarEstado((int) $model->id_reporte, 'En atención', $observacion, true),
-            'Reporte devuelto a "En atención".'
+        if ($model->estado !== 'Atendido') {
+            Yii::$app->session->setFlash('error', 'Solo se pueden devolver reportes en estado "Atendido".');
+            return $this->redirect(['view', 'id_reporte' => $id_reporte]);
+        }
+
+        $obs = trim((string) $this->request->post('observacion', ''));
+        if ($obs === '') {
+            Yii::$app->session->setFlash('error', 'Debes indicar la razón de la devolución.');
+            return $this->redirect(['view', 'id_reporte' => $id_reporte]);
+        }
+
+        $anterior = $model->estado;
+        $model->estado = 'En atención';
+        $model->save(false);
+
+        $this->registrarHistorial(
+            $model->id_reporte,
+            $anterior,
+            'En atención',
+            'devuelto por admin: ' . $obs
         );
 
+        Yii::$app->session->setFlash('success', 'Reporte devuelto a "En atención".');
         return $this->redirect(['view', 'id_reporte' => $id_reporte]);
-    }
-
-    /** Ejecuta el cambio y avisa el resultado con los mensajes flash institucionales. */
-    private function ejecutarCambioDeEstado(int $idReporte, callable $cambio, string $exito): void
-    {
-        try {
-            $cambio();
-            Yii::$app->session->setFlash('success', $exito);
-        } catch (\DomainException $e) {
-            Yii::$app->session->setFlash('error', $e->getMessage());
-        } catch (\Throwable $e) {
-            Yii::error('No se pudo cambiar el estado del reporte #' . $idReporte . ': ' . $e->getMessage(), __METHOD__);
-            Yii::$app->session->setFlash('error', 'No se pudo actualizar el estado del reporte; no se realizó ningún cambio. Inténtalo de nuevo.');
-        }
     }
 
     protected function registrarHistorial($id_reporte, $anterior, $nuevo, $observacion)
@@ -280,16 +301,7 @@ class ReportesController extends Controller
 
     protected function findModel($id_reporte)
     {
-        $query = Reportes::find()->where(['id_reporte' => $id_reporte]);
-        $identity = $this->getIdentity();
-        if ((int) $identity->id_rol === 2) {
-            $query->andWhere(AccesoRol::condicionReportesSesion());
-        }
-        $areaVisible = AccesoRol::areaReportesVisible();
-        if ($areaVisible !== null) {
-            $query->andWhere(['area_responsable' => $areaVisible]);
-        }
-        if (($model = $query->one()) !== null && AccesoRol::puedeVerReporte($model)) {
+        if (($model = Reportes::findOne(['id_reporte' => $id_reporte])) !== null) {
             return $model;
         }
         throw new NotFoundHttpException('El reporte solicitado no existe.');

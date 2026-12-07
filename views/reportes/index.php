@@ -14,6 +14,10 @@ use yii\grid\GridView;
 /** @var string|null $estado */
 /** @var string|null $area */
 /** @var array $conteos */
+/** @var string $pinFilter */
+/** @var app\models\AlumnosServicioSocial|null $alumnoFiltrado */
+/** @var bool $pinInvalido */
+/** @var bool $esServicioSocial */
 
 $this->title = 'Reportes e incidencias';
 $this->params['breadcrumbs'][] = $this->title;
@@ -35,6 +39,7 @@ $esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
 
 $paramsBase = [];
 if ($estado !== null) $paramsBase['estado'] = $estado;
+if (!empty($pinFilter)) $paramsBase['pin'] = $pinFilter;
 ?>
 
 <section class="admin-page">
@@ -42,6 +47,9 @@ if ($estado !== null) $paramsBase['estado'] = $estado;
         <div>
             <span class="admin-eyebrow">Operación</span>
             <h1 class="admin-page-title">Reportes e incidencias</h1>
+            <p class="admin-page-subtitle">
+                <?= number_format($conteos['todos']) ?> reportes registrados
+            </p>
         </div>
         <?php if ($esAdmin): ?>
             <div class="admin-page-actions">
@@ -54,7 +62,60 @@ if ($estado !== null) $paramsBase['estado'] = $estado;
         <?php endif; ?>
     </header>
 
-    <!-- tabs por área responsable -->
+    <!-- ===== filtro PIN (solo servicio social) ===== -->
+    <?php if (!empty($esServicioSocial)): ?>
+        <form method="get" action="<?= Html::encode(Yii::$app->urlManager->createUrl(['reportes/index'])) ?>"
+              class="verif-filter-bar mb-3">
+            <?php if (!empty($area)): ?>
+                <input type="hidden" name="area" value="<?= Html::encode($area) ?>">
+            <?php endif; ?>
+            <?php if (!empty($estado)): ?>
+                <input type="hidden" name="estado" value="<?= Html::encode($estado) ?>">
+            <?php endif; ?>
+            <div class="verif-filter-campo">
+                <label class="form-label" for="reportes-pin">Filtrar por PIN de alumno</label>
+                <input type="text"
+                       name="pin"
+                       id="reportes-pin"
+                       value="<?= Html::encode($pinFilter ?? '') ?>"
+                       maxlength="6"
+                       inputmode="numeric"
+                       pattern="[0-9]{4,6}"
+                       placeholder="Ingresa el PIN"
+                       class="form-control">
+            </div>
+            <div class="verif-filter-botones">
+                <?= Html::submitButton(
+                    '<i class="bi bi-funnel me-1"></i>Filtrar',
+                    ['class' => 'btn-primary-admin', 'encode' => false]
+                ) ?>
+                <?php if (!empty($pinFilter)): ?>
+                    <?= Html::a('Ver todos', ['index'], ['class' => 'btn-cancel-admin']) ?>
+                <?php endif; ?>
+            </div>
+        </form>
+
+        <?php if (!empty($pinInvalido)): ?>
+            <div class="admin-alert admin-alert-warning">
+                <i class="bi bi-exclamation-triangle-fill"></i>
+                <div><strong>PIN no reconocido.</strong> Se muestran todos los reportes.</div>
+            </div>
+        <?php elseif (!empty($alumnoFiltrado)): ?>
+            <div class="verif-alumno-activo">
+                <div>
+                    <span class="admin-muted-count small">Filtrando por:</span>
+                    <strong><?= Html::encode($alumnoFiltrado->usuario ? $alumnoFiltrado->usuario->getNombreCompleto() : 'Alumno #' . $alumnoFiltrado->id_alumno) ?></strong>
+                    <?php if ($alumnoFiltrado->matricula): ?>
+                        <code class="admin-code-chip"><?= Html::encode($alumnoFiltrado->matricula) ?></code>
+                    <?php endif; ?>
+                    <code class="admin-code-chip">PIN <?= Html::encode($alumnoFiltrado->pin) ?></code>
+                </div>
+                <?= Html::a('Quitar filtro', ['index'], ['class' => 'btn-action-view']) ?>
+            </div>
+        <?php endif; ?>
+    <?php endif; ?>
+
+    <!-- tabs por área -->
     <nav class="admin-tabs mb-2" aria-label="Área responsable">
         <?php
         $urlTodos = array_merge(['index'], $paramsBase);
@@ -69,19 +130,19 @@ if ($estado !== null) $paramsBase['estado'] = $estado;
     <div class="admin-stat-grid">
         <div class="admin-stat-card">
             <div class="admin-stat-label">Pendientes</div>
-            <div class="admin-stat-value"><?= number_format($conteos['pendiente']) ?></div>
+            <div class="admin-stat-value"><?= number_format($conteos['pendiente'] ?? 0) ?></div>
         </div>
         <div class="admin-stat-card">
             <div class="admin-stat-label">En atención</div>
-            <div class="admin-stat-value"><?= number_format($conteos['en_atencion']) ?></div>
+            <div class="admin-stat-value"><?= number_format($conteos['en_atencion'] ?? 0) ?></div>
         </div>
         <div class="admin-stat-card">
             <div class="admin-stat-label">Atendidos</div>
-            <div class="admin-stat-value"><?= number_format($conteos['atendido']) ?></div>
+            <div class="admin-stat-value"><?= number_format($conteos['atendido'] ?? 0) ?></div>
         </div>
         <div class="admin-stat-card">
             <div class="admin-stat-label">Cerrados</div>
-            <div class="admin-stat-value"><?= number_format($conteos['cerrado']) ?></div>
+            <div class="admin-stat-value"><?= number_format($conteos['cerrado'] ?? 0) ?></div>
         </div>
     </div>
 
@@ -107,7 +168,7 @@ if ($estado !== null) $paramsBase['estado'] = $estado;
             'filterModel' => $searchModel,
             'tableOptions' => ['class' => 'table admin-table align-middle mb-0'],
             'headerRowOptions' => ['class' => 'admin-table-head'],
-            'summary' => 'Mostrando {begin} a {end} de {totalCount} registros',
+            'summary' => 'Mostrando {begin} a {end} de {total} registros',
             'emptyText' => 'No hay reportes registrados.',
             'columns' => [
                 [

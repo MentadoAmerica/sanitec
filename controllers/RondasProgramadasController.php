@@ -91,6 +91,7 @@ class RondasProgramadasController extends Controller
             'grupos' => array_values($grupos),
             'fecha' => $hoy,
             'esAdmin' => false,
+            'ahora' => new \DateTime(),
         ]);
     }
 
