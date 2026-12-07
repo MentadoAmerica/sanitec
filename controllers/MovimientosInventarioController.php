@@ -37,50 +37,68 @@ class MovimientosInventarioController extends Controller
     }
 
     public function actionIndex()
-    {
-        $searchModel = new MovimientosInventarioSearch();
-        $dataProvider = $searchModel->search($this->request->queryParams);
-        $dataProvider->sort->defaultOrder = ['fecha_hora' => SORT_DESC];
+{
+    $searchModel = new MovimientosInventarioSearch();
+    $dataProvider = $searchModel->search($this->request->queryParams);
+    $dataProvider->sort->defaultOrder = ['fecha_hora' => SORT_DESC];
 
-        // filtro de tipo
-        $tipo = $this->request->get('tipo');
-        if ($tipo === 'entrada') {
-            $dataProvider->query->andWhere(['like', 'tipo_movimiento', 'entrada']);
-        } elseif ($tipo === 'salida') {
-            $dataProvider->query->andWhere([
-                'or',
-                ['like', 'tipo_movimiento', 'entrega'],
-                ['like', 'tipo_movimiento', 'salida'],
-            ]);
-        }
-
-        // filtro de fechas
-        $desde = $this->request->get('desde');
-        $hasta = $this->request->get('hasta');
-        if (!empty($desde)) {
-            $dataProvider->query->andWhere(['>=', 'fecha_hora', $desde . ' 00:00:00']);
-        }
-        if (!empty($hasta)) {
-            $dataProvider->query->andWhere(['<=', 'fecha_hora', $hasta . ' 23:59:59']);
-        }
-
-        // filtro por material (cuando viene del boton "historial" del catalogo)
-        $idMaterial = $this->request->get('id_material');
-        $material = null;
-        if (!empty($idMaterial)) {
-            $dataProvider->query->andWhere(['id_material' => $idMaterial]);
-            $material = Materiales::findOne($idMaterial);
-        }
-
-        return $this->render('index', [
-            'searchModel' => $searchModel,
-            'dataProvider' => $dataProvider,
-            'tipo' => $tipo,
-            'desde' => $desde,
-            'hasta' => $hasta,
-            'material' => $material,
+    // tipo (opcional)
+    $tipo = $this->request->get('tipo');
+    if ($tipo === 'entrada') {
+        $dataProvider->query->andWhere(['like', 'tipo_movimiento', 'entrada']);
+    } elseif ($tipo === 'salida') {
+        $dataProvider->query->andWhere(['or',
+            ['like', 'tipo_movimiento', 'entrega'],
+            ['like', 'tipo_movimiento', 'salida'],
         ]);
+    } else {
+        $tipo = null;
     }
+
+    // fechas (opcionales)
+    $desde = $this->request->get('desde');
+    $hasta = $this->request->get('hasta');
+    if (!empty($desde)) {
+        $dataProvider->query->andWhere(['>=', 'fecha_hora', $desde . ' 00:00:00']);
+    }
+    if (!empty($hasta)) {
+        $dataProvider->query->andWhere(['<=', 'fecha_hora', $hasta . ' 23:59:59']);
+    }
+
+    // materiales (opcional, múltiple)
+    $materialesSeleccionados = $this->request->get('materiales', []);
+    if (!is_array($materialesSeleccionados)) {
+        $materialesSeleccionados = [];
+    }
+    $materialesSeleccionados = array_map('intval', array_filter($materialesSeleccionados));
+    if (!empty($materialesSeleccionados)) {
+        $dataProvider->query->andWhere(['in', 'id_material', $materialesSeleccionados]);
+    }
+
+    // filtro legacy de un solo material (viniendo del catálogo)
+    $idMaterial = $this->request->get('id_material');
+    $material = null;
+    if (!empty($idMaterial)) {
+        $dataProvider->query->andWhere(['id_material' => (int) $idMaterial]);
+        $material = Materiales::findOne((int) $idMaterial);
+    }
+
+    $materialesFiltro = Materiales::find()
+        ->where(['estado' => 1])
+        ->orderBy(['nombre' => SORT_ASC])
+        ->all();
+
+    return $this->render('index', [
+        'searchModel' => $searchModel,
+        'dataProvider' => $dataProvider,
+        'tipo' => $tipo,
+        'desde' => $desde,
+        'hasta' => $hasta,
+        'material' => $material,
+        'materialesFiltro' => $materialesFiltro,
+        'materialesSeleccionados' => $materialesSeleccionados,
+    ]);
+}
 
     public function actionView($id_movimiento)
     {
@@ -90,55 +108,64 @@ class MovimientosInventarioController extends Controller
     }
 
     public function actionCreate($tipo = 'entrada')
-    {
-        if (!in_array($tipo, ['entrada', 'salida'], true)) {
-            $tipo = 'entrada';
-        }
-        if ($tipo === 'salida') {
-            return $this->redirect(['create-salida']);
-        }
+{
+    if (!in_array($tipo, ['entrada', 'salida'], true)) {
+        $tipo = 'entrada';
+    }
+    if ($tipo === 'salida') {
+        return $this->redirect(['create-salida']);
+    }
 
-        $model = new MovimientosInventario();
-        $model->tipo_movimiento = $tipo === 'entrada' ? 'Entrada por compra' : 'Entrega a intendente';
-        $model->fecha_hora = date('Y-m-d H:i:s');
+    $model = new MovimientosInventario();
+    $model->tipo_movimiento = 'Entrada por compra';
+    $model->fecha_hora = date('Y-m-d H:i:s');
 
-        if ($this->request->isPost) {
-            $model->load($this->request->post());
+    if ($this->request->isPost) {
+        $loaded = $model->load($this->request->post());
+
+        if (!$loaded) {
+            Yii::$app->session->setFlash('error',
+                'El formulario no envió los datos correctamente (revisar nombres de campos).');
+        } else {
             $model->id_usuario_registra = Yii::$app->user->id;
 
             $db = Yii::$app->db;
             $transaction = $db->beginTransaction();
             try {
-                if ($model->save()) {
-                    $material = Materiales::findOne($model->id_material);
-                    if ($material) {
-                        if ($tipo === 'entrada') {
-                            $material->stock_actual = (float) $material->stock_actual + (float) $model->cantidad;
-                        } else {
-                            if ((float) $model->cantidad > (float) $material->stock_actual) {
-                                throw new \Exception('La cantidad solicitada supera el stock disponible.');
-                            }
-                            $material->stock_actual = (float) $material->stock_actual - (float) $model->cantidad;
+                if (!$model->validate()) {
+                    // guardar los errores como flash para que se vean arriba del form
+                    $texto = [];
+                    foreach ($model->getErrors() as $attr => $errs) {
+                        foreach ($errs as $e) {
+                            $texto[] = $attr . ': ' . $e;
                         }
-                        $material->save(false);
                     }
-                    $transaction->commit();
-                    Yii::$app->session->setFlash('success', $tipo === 'entrada'
-                        ? 'Entrada registrada correctamente.'
-                        : 'Entrega registrada correctamente.');
-                    return $this->redirect(['index']);
+                    throw new \Exception(implode(' · ', $texto));
                 }
-            } catch (\Exception $e) {
+
+                $model->save(false);
+
+                $material = Materiales::findOne($model->id_material);
+                if ($material) {
+                    $material->stock_actual = (float) $material->stock_actual + (float) $model->cantidad;
+                    $material->save(false);
+                }
+
+                $transaction->commit();
+                Yii::$app->session->setFlash('success', 'Entrada registrada correctamente.');
+                return $this->redirect(['index']);
+            } catch (\Throwable $e) {
                 $transaction->rollBack();
-                $model->addError('cantidad', $e->getMessage());
+                Yii::$app->session->setFlash('error', 'No se pudo guardar: ' . $e->getMessage());
             }
         }
-
-        return $this->render('create', [
-            'model' => $model,
-            'tipo' => $tipo,
-        ]);
     }
+
+    return $this->render('create', [
+        'model' => $model,
+        'tipo' => $tipo,
+    ]);
+}
 
     /**
  * pantalla de salida accesible: tarjetas de material, contadores +/−,
@@ -296,13 +323,19 @@ public function actionStoreSalida()
     }
 }
 
-   public function actionExport()
+  public function actionExport()
 {
     $formato = $this->request->get('formato', 'csv');
     $tipo = $this->request->get('tipo');
     $desde = $this->request->get('desde');
     $hasta = $this->request->get('hasta');
     $idMaterial = $this->request->get('id_material');
+    $materialesSeleccionados = $this->request->get('materiales', []);
+
+    if (!is_array($materialesSeleccionados)) {
+        $materialesSeleccionados = [];
+    }
+    $materialesSeleccionados = array_map('intval', array_filter($materialesSeleccionados));
 
     $query = MovimientosInventario::find()
         ->alias('mi')
@@ -326,6 +359,7 @@ public function actionStoreSalida()
         ->leftJoin(['p' => Personal::tableName()], 'p.id_personal = mi.id_personal_receptor')
         ->leftJoin(['u' => '{{%usuarios}}'], 'u.id_usuario = mi.id_usuario_registra');
 
+    // los mismos filtros que el index
     if ($tipo === 'entrada') {
         $query->andWhere(['like', 'mi.tipo_movimiento', 'entrada']);
     } elseif ($tipo === 'salida') {
@@ -341,62 +375,75 @@ public function actionStoreSalida()
         $query->andWhere(['<=', 'mi.fecha_hora', $hasta . ' 23:59:59']);
     }
     if (!empty($idMaterial)) {
-        $query->andWhere(['mi.id_material' => $idMaterial]);
+        $query->andWhere(['mi.id_material' => (int) $idMaterial]);
+    }
+    if (!empty($materialesSeleccionados)) {
+        $query->andWhere(['in', 'mi.id_material', $materialesSeleccionados]);
     }
 
     $rows = $query->orderBy(['mi.fecha_hora' => SORT_DESC])->asArray()->all();
 
-    // helper para armar el nombre del receptor
     $receptorTexto = function ($r) {
         $nombre = trim((string) ($r['personal_nombre'] ?? '') . ' ' . (string) ($r['personal_apellidos'] ?? ''));
-        if ($nombre !== '') {
-            return $nombre;
-        }
-        // fallback si el personal aún no tiene nombre capturado
-        if (!empty($r['tipo_personal'])) {
-            return ucfirst($r['tipo_personal']) . ' · ' . ($r['identificador'] ?? '');
-        }
+        if ($nombre !== '') return $nombre;
+        if (!empty($r['tipo_personal'])) return ucfirst($r['tipo_personal']) . ' · ' . ($r['identificador'] ?? '');
         return '';
     };
 
     if ($formato === 'csv') {
-        $filename = 'movimientos_' . date('Ymd_His') . '.csv';
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-        $out = fopen('php://output', 'w');
-        fputs($out, "\xEF\xBB\xBF");
-        fputcsv($out, ['ID', 'Fecha', 'Tipo', 'Material', 'Unidad', 'Cantidad', 'Edificio', 'Receptor', 'Registrado por']);
-        foreach ($rows as $r) {
-            fputcsv($out, [
-                $r['id_movimiento'],
-                $r['fecha_hora'],
-                $r['tipo_movimiento'],
-                $r['material'],
-                $r['unidad_medida'],
-                $r['cantidad'],
-                $r['edificio'],
-                $receptorTexto($r),
-                trim(($r['usuario_nombre'] ?? '') . ' ' . ($r['usuario_apellidos'] ?? '')),
-            ]);
-        }
-        fclose($out);
-        exit;
+    $filename = 'movimientos_' . date('Ymd_His') . '.csv';
+
+    $handle = fopen('php://temp', 'r+');
+    if ($handle === false) {
+        Yii::$app->session->setFlash('error', 'No se pudo preparar el archivo CSV.');
+        return $this->redirect(['index']);
     }
 
-    if ($formato === 'pdf') {
-        $this->layout = 'main-login';
-        return $this->render('export-pdf', [
-            'rows' => $rows,
-            'tipo' => $tipo,
-            'desde' => $desde,
-            'hasta' => $hasta,
-            'receptorTexto' => $receptorTexto,
-        ]);
+    // BOM UTF-8 para que Excel abra bien los acentos
+    fputs($handle, "\xEF\xBB\xBF");
+
+    // firma completa: stream, campos, separador, comillas, escape
+    fputcsv($handle, ['ID', 'Fecha', 'Tipo', 'Material', 'Unidad', 'Cantidad', 'Edificio', 'Receptor', 'Registrado por'], ',', '"', '\\');
+
+    foreach ($rows as $r) {
+        fputcsv($handle, [
+            $r['id_movimiento'],
+            $r['fecha_hora'],
+            $r['tipo_movimiento'],
+            $r['material'],
+            $r['unidad_medida'],
+            $r['cantidad'],
+            $r['edificio'],
+            $receptorTexto($r),
+            trim(($r['usuario_nombre'] ?? '') . ' ' . ($r['usuario_apellidos'] ?? '')),
+        ], ',', '"', '\\');
     }
+
+    rewind($handle);
+    $contenido = stream_get_contents($handle);
+    fclose($handle);
+
+    return Yii::$app->response->sendContentAsFile(
+        $contenido,
+        $filename,
+        ['mimeType' => 'text/csv; charset=utf-8']
+    );
+}
+
+  if ($formato === 'pdf') {
+    $this->layout = false;
+    return $this->render('export-pdf', [
+        'rows' => $rows,
+        'tipo' => $tipo,
+        'desde' => $desde,
+        'hasta' => $hasta,
+        'receptorTexto' => $receptorTexto,
+    ]);
+}
+    
 
     return $this->redirect(['index']);
 }
-
     protected function findModel($id_movimiento)
     {
         if (($model = MovimientosInventario::findOne(['id_movimiento' => $id_movimiento])) !== null) {

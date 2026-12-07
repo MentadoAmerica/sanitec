@@ -17,6 +17,11 @@ $this->params['breadcrumbs'][] = $this->title;
         <div>
             <span class="admin-eyebrow">Inventario</span>
             <h1 class="admin-page-title"><?= Html::encode($this->title) ?></h1>
+            <p class="admin-page-subtitle">
+                <?= $esEntrada
+                    ? 'Registra la llegada de material al almacén.'
+                    : 'Registra la salida de material hacia un edificio o intendente.' ?>
+            </p>
         </div>
     </header>
 

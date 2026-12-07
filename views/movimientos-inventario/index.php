@@ -13,6 +13,8 @@ use yii\grid\GridView;
 /** @var string|null $desde */
 /** @var string|null $hasta */
 /** @var app\models\Materiales|null $material */
+/** @var app\models\Materiales[] $materialesFiltro */
+/** @var array $materialesSeleccionados */
 
 $this->title = $material ? 'Historial · ' . $material->nombre : 'Historial de movimientos';
 $this->params['breadcrumbs'][] = ['label' => 'Inventario', 'url' => ['/materiales/index']];
@@ -22,21 +24,15 @@ $formatear = function ($v) {
     return rtrim(rtrim(number_format((float) $v, 2, '.', ','), '0'), '.');
 };
 
-$urlBase = ['index'];
-if ($material) $urlBase['id_material'] = $material->id_material;
-$urlBaseSinTipo = $urlBase;
-$urlEntrada = array_merge($urlBase, ['tipo' => 'entrada']);
-$urlSalida = array_merge($urlBase, ['tipo' => 'salida']);
-$urlTodos = $urlBase;
-if (!empty($desde)) { $urlTodos['desde'] = $desde; }
-if (!empty($hasta)) { $urlTodos['hasta'] = $hasta; }
+// ===== parámetros comunes para export =====
+$paramsExport = [];
+if (!empty($tipo))   $paramsExport['tipo'] = $tipo;
+if (!empty($desde))  $paramsExport['desde'] = $desde;
+if (!empty($hasta))  $paramsExport['hasta'] = $hasta;
+if (!empty($materialesSeleccionados)) $paramsExport['materiales'] = $materialesSeleccionados;
 
-$exportParams = $urlBase;
-if ($tipo) $exportParams['tipo'] = $tipo;
-if ($desde) $exportParams['desde'] = $desde;
-if ($hasta) $exportParams['hasta'] = $hasta;
-$csvUrl = array_merge(['export', 'formato' => 'csv'], $exportParams);
-$pdfUrl = array_merge(['export', 'formato' => 'pdf'], $exportParams);
+$csvUrl = array_merge(['export', 'formato' => 'csv'], $paramsExport);
+$pdfUrl = array_merge(['export', 'formato' => 'pdf'], $paramsExport);
 ?>
 
 <section class="admin-page">
@@ -44,25 +40,42 @@ $pdfUrl = array_merge(['export', 'formato' => 'pdf'], $exportParams);
         <div>
             <span class="admin-eyebrow">Inventario</span>
             <h1 class="admin-page-title"><?= Html::encode($this->title) ?></h1>
+            <p class="admin-page-subtitle">
+                <?= number_format($dataProvider->getTotalCount()) ?> movimientos según los filtros aplicados
+            </p>
         </div>
         <div class="admin-page-actions">
             <?= Html::a('Volver al catálogo', ['/materiales/index'], ['class' => 'btn-secondary-admin']) ?>
         </div>
     </header>
 
-    <nav class="admin-tabs" aria-label="Tipo de movimiento">
-        <?= Html::a('Todos', $urlTodos, ['class' => 'btn-tab-admin' . ($tipo === null ? ' active' : '')]) ?>
-        <?= Html::a('Solo entradas', $urlEntrada, ['class' => 'btn-tab-admin' . ($tipo === 'entrada' ? ' active' : '')]) ?>
-        <?= Html::a('Solo salidas', $urlSalida, ['class' => 'btn-tab-admin' . ($tipo === 'salida' ? ' active' : '')]) ?>
-    </nav>
-
-    <form method="get" action="<?= Url::to(['index']) ?>" class="admin-filter-bar">
+    <!-- ===== form único con todos los filtros ===== -->
+     <form method="get" action="/index.php" id="filtros-form" class="admin-filter-bar">
+    <input type="hidden" name="r" value="movimientos-inventario/index">
         <?php if ($material): ?>
             <input type="hidden" name="id_material" value="<?= Html::encode($material->id_material) ?>">
         <?php endif; ?>
-        <?php if ($tipo): ?>
-            <input type="hidden" name="tipo" value="<?= Html::encode($tipo) ?>">
-        <?php endif; ?>
+
+        <!-- tipo: radios -->
+        <div class="admin-filter-tipo">
+            <label class="form-label">Tipo</label>
+            <div class="filter-tipo-radios">
+                <label class="filter-tipo-item <?= empty($tipo) ? 'active' : '' ?>">
+                    <input type="radio" name="tipo" value="" <?= empty($tipo) ? 'checked' : '' ?>>
+                    <span>Todos</span>
+                </label>
+                <label class="filter-tipo-item <?= $tipo === 'entrada' ? 'active' : '' ?>">
+                    <input type="radio" name="tipo" value="entrada" <?= $tipo === 'entrada' ? 'checked' : '' ?>>
+                    <span>Entradas</span>
+                </label>
+                <label class="filter-tipo-item <?= $tipo === 'salida' ? 'active' : '' ?>">
+                    <input type="radio" name="tipo" value="salida" <?= $tipo === 'salida' ? 'checked' : '' ?>>
+                    <span>Salidas</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- fechas -->
         <div class="admin-filter-field">
             <label class="form-label" for="desde">Desde</label>
             <input type="date" id="desde" name="desde" value="<?= Html::encode($desde) ?>" class="form-control">
@@ -71,24 +84,54 @@ $pdfUrl = array_merge(['export', 'formato' => 'pdf'], $exportParams);
             <label class="form-label" for="hasta">Hasta</label>
             <input type="date" id="hasta" name="hasta" value="<?= Html::encode($hasta) ?>" class="form-control">
         </div>
+
+        <!-- materiales -->
+        <div class="admin-filter-materiales">
+            <label class="form-label">Materiales</label>
+            <div class="materiales-checklist">
+                <?php foreach ($materialesFiltro as $m): ?>
+                    <label class="material-check-item">
+                        <input type="checkbox"
+                               name="materiales[]"
+                               value="<?= (int) $m->id_material ?>"
+                               <?= in_array((int) $m->id_material, $materialesSeleccionados, true) ? 'checked' : '' ?>>
+                        <span><?= Html::encode($m->nombre) ?></span>
+                    </label>
+                <?php endforeach; ?>
+            </div>
+        </div>
+
+        <!-- botones -->
         <div class="admin-filter-actions">
-            <?= Html::submitButton('Filtrar', ['class' => 'btn-primary-admin']) ?>
+            <?= Html::submitButton(
+                '<i class="bi bi-funnel me-1"></i>Filtrar',
+                ['class' => 'btn-primary-admin', 'encode' => false]
+            ) ?>
             <?= Html::a('Limpiar', ['index'], ['class' => 'btn-cancel-admin']) ?>
         </div>
         <div class="admin-filter-actions ms-auto">
-            <?= Html::a('<i class="bi bi-filetype-csv me-1"></i>Descargar CSV', $csvUrl, ['class' => 'btn-secondary-admin']) ?>
-            <?= Html::a('<i class="bi bi-filetype-pdf me-1"></i>Descargar PDF', $pdfUrl, ['class' => 'btn-secondary-admin', 'target' => '_blank']) ?>
+            <?= Html::a(
+                '<i class="bi bi-filetype-csv me-1"></i>Descargar CSV',
+                $csvUrl,
+                ['class' => 'btn-secondary-admin', 'encode' => false]
+            ) ?>
+            <?= Html::a(
+                '<i class="bi bi-filetype-pdf me-1"></i>Descargar PDF',
+                $pdfUrl,
+                ['class' => 'btn-secondary-admin', 'encode' => false, 'target' => '_blank']
+            ) ?>
         </div>
     </form>
 
+    <!-- ===== tabla resultado ===== -->
     <div class="admin-card">
         <?= GridView::widget([
             'dataProvider' => $dataProvider,
             'filterModel' => $searchModel,
             'tableOptions' => ['class' => 'table admin-table align-middle mb-0'],
             'headerRowOptions' => ['class' => 'admin-table-head'],
-            'summary' => 'Mostrando {begin} a {end} de {totalCount} registros',
-            'emptyText' => 'No hay movimientos registrados en este periodo.',
+            'summary' => 'Mostrando {begin} a {end} de {total} registros',
+            'emptyText' => 'No hay movimientos con los filtros seleccionados.',
             'columns' => [
                 [
                     'attribute' => 'id_movimiento',
@@ -109,7 +152,8 @@ $pdfUrl = array_merge(['export', 'formato' => 'pdf'], $exportParams);
                     'value' => function ($m) {
                         $esEntrada = stripos($m->tipo_movimiento, 'entrada') !== false;
                         $clase = $esEntrada ? 'admin-badge-active' : 'admin-badge-info';
-                        return '<span class="admin-badge ' . $clase . '">' . Html::encode($m->tipo_movimiento) . '</span>';
+                        return '<span class="admin-badge ' . $clase . '">'
+                            . Html::encode($m->tipo_movimiento) . '</span>';
                     },
                     'enableSorting' => false,
                     'filter' => false,
@@ -159,3 +203,22 @@ $pdfUrl = array_merge(['export', 'formato' => 'pdf'], $exportParams);
         ]); ?>
     </div>
 </section>
+
+<?php
+$this->registerJs(<<<JS
+(function () {
+    // resaltar visualmente el tipo seleccionado
+    var radios = document.querySelectorAll('.filter-tipo-item input[type="radio"]');
+    radios.forEach(function (radio) {
+        radio.addEventListener('change', function () {
+            document.querySelectorAll('.filter-tipo-item').forEach(function (lbl) {
+                lbl.classList.remove('active');
+            });
+            if (radio.checked) {
+                radio.closest('.filter-tipo-item').classList.add('active');
+            }
+        });
+    });
+})();
+JS
+);

@@ -126,7 +126,7 @@ if (Yii::$app->user->isGuest) {
                 ['label' => 'Catálogo de materiales', 'url' => ['/materiales/index'], 'icon' => 'bi-box-seam'],
                 ['label' => 'Entradas', 'url' => ['/movimientos-inventario/create', 'tipo' => 'entrada'], 'icon' => 'bi-box-arrow-in-down'],
                 ['label' => 'Salidas y entregas', 'url' => ['/movimientos-inventario/create-salida'], 'icon' => 'bi-box-arrow-up'],
-                ['label' => 'Solicitudes de insumos', 'url' => ['/solicitudes-abastecimiento/index'], 'icon' => 'bi-clipboard-check'],
+               // ['label' => 'Solicitudes de insumos', 'url' => ['/solicitudes-abastecimiento/index'], 'icon' => 'bi-clipboard-check'],
                 ['label' => 'Historial', 'url' => ['/movimientos-inventario/index'], 'icon' => 'bi-clock-history'],
             ];
             break;
