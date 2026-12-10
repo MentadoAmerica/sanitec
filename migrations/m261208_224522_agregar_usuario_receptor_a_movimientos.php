@@ -7,18 +7,27 @@ class m261208_224522_agregar_usuario_receptor_a_movimientos extends Migration
     public function safeUp()
     {
         $schema = $this->db->getTableSchema('{{%movimientos_inventario}}', true);
+        $idUsuario = $this->db->getTableSchema('{{%usuarios}}', true)->getColumn('id_usuario');
 
         if ($schema->getColumn('id_usuario_receptor') === null) {
-            $this->addColumn(
-                '{{%movimientos_inventario}}',
-                'id_usuario_receptor',
-                $this->integer()->null()->after('id_personal_receptor')
-            );
+            // mismo tipo que usuarios.id_usuario para que la llave foránea sea compatible
+            $tipo = $this->integer()->null();
+            if ($idUsuario->unsigned) {
+                $tipo = $this->integer()->unsigned()->null();
+            }
+            $this->addColumn('{{%movimientos_inventario}}', 'id_usuario_receptor', $tipo->after('id_personal_receptor'));
             echo "    > columna id_usuario_receptor agregada\n";
         }
 
-        // FK a usuarios.id_usuario
-        try {
+        // FK a usuarios.id_usuario (solo si no existe; cualquier otro error se propaga)
+        $fkExiste = (int) $this->db->createCommand("
+            SELECT COUNT(*) FROM information_schema.table_constraints
+            WHERE constraint_schema = DATABASE()
+              AND table_name = 'movimientos_inventario'
+              AND constraint_name = 'fk_movimientos_usuario_receptor'
+              AND constraint_type = 'FOREIGN KEY'
+        ")->queryScalar();
+        if ($fkExiste === 0) {
             $this->addForeignKey(
                 'fk_movimientos_usuario_receptor',
                 '{{%movimientos_inventario}}',
@@ -29,8 +38,6 @@ class m261208_224522_agregar_usuario_receptor_a_movimientos extends Migration
                 'CASCADE'
             );
             echo "    > FK fk_movimientos_usuario_receptor creada\n";
-        } catch (\Exception $e) {
-            echo "    > FK ya existía o error: " . $e->getMessage() . "\n";
         }
 
         // backfill: para movimientos existentes con id_personal_receptor,

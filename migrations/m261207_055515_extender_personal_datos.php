@@ -19,13 +19,9 @@ class m261207_055515_extender_personal_datos extends Migration
             $this->addColumn('{{%personal}}', 'telefono', $this->string(20)->null()->after('apellidos'));
         }
 
-        // 2. quitar el UNIQUE de id_usuario (permite varias personas por cuenta)
-        foreach ($this->db->getSchema()->findUniqueIndexes($schema) as $columnas) {
-            if ($columnas === ['id_usuario']) {
-                $this->dropIndex('uk_personal_usuario', '{{%personal}}');
-                break;
-            }
-        }
+        // 2. el UNIQUE de id_usuario NO se elimina: la llave foránea lo usa como índice (error 1553) y el modelo
+        //    Personal exige una sola fila de personal por cuenta. La reconciliación de índices vive en
+        //    m261209_040000_reconciliar_indice_personal_usuario.
 
         // 3. rellenar nombre/apellidos de los registros existentes a partir de usuarios
         $rows = (new \yii\db\Query())
@@ -42,7 +38,7 @@ class m261207_055515_extender_personal_datos extends Migration
                     'nombre' => $r['nombre'],
                     'apellidos' => $r['apellidos'],
                 ],
-                ['id_personal' => $r['id_personal']]
+                ['id_personal' => $r['id_personal'], 'nombre' => null, 'apellidos' => null]
             );
         }
     }
@@ -52,8 +48,5 @@ class m261207_055515_extender_personal_datos extends Migration
         $this->dropColumn('{{%personal}}', 'telefono');
         $this->dropColumn('{{%personal}}', 'apellidos');
         $this->dropColumn('{{%personal}}', 'nombre');
-
-        $schema = $this->db->getTableSchema('{{%personal}}', true);
-        $this->createIndex('uk_personal_usuario', '{{%personal}}', 'id_usuario', true);
     }
 }
