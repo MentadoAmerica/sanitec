@@ -5976,3 +5976,28 @@ body.monitor-body {
 .admin-filter-actions.ms-auto {
     margin-left: auto;
 }
+
+
+/* Separación del formulario de filtros */
+.verif-filter-form {
+    margin-top: 20px;
+    margin-bottom: 25px;
+}
+
+/* Espacio entre el título y el campo */
+.verif-filter-campo {
+    margin-bottom: 15px;
+}
+
+/* Separación entre los botones */
+.verif-filter-botones {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+/* Separación del resultado del filtro */
+.verif-alumno-activo {
+    margin-top: 20px;
+    margin-bottom: 25px;
+}

@@ -65,70 +65,86 @@ class ReportesController extends Controller
     }
 
     public function actionIndex()
-    {
-        $pinFilter = trim((string) $this->request->get('pin', ''));
-        $alumnoFiltrado = null;
-        $pinInvalido = false;
+{
+    $pinFilter = trim((string) $this->request->get('pin', ''));
+    $alumnoFiltrado = null;
+    $pinInvalido = false;
 
-        if ($pinFilter !== '') {
-            $alumnoFiltrado = AlumnosServicioSocial::find()
-                ->where(['pin' => $pinFilter, 'estado' => 1])
-                ->one();
-            if ($alumnoFiltrado === null) {
-                $pinInvalido = true;
-            }
+    // buscar alumno por PIN
+    if ($pinFilter !== '') {
+        $alumnoFiltrado = \app\models\AlumnosServicioSocial::find()
+            ->where(['pin' => $pinFilter, 'estado' => 1])
+            ->one();
+        if ($alumnoFiltrado === null) {
+            $pinInvalido = true;
         }
-
-        $searchModel = new ReportesSearch();
-        $dataProvider = $searchModel->search($this->request->queryParams);
-        $dataProvider->sort->defaultOrder = ['fecha_hora_reporte' => SORT_DESC];
-
-        // si hay PIN válido, filtrar reportes por verificaciones de ese PIN
-        if ($pinFilter !== '' && $alumnoFiltrado !== null) {
-            $tienePinUsado = Verificaciones::getDb()
-                ->getTableSchema('{{%verificaciones}}', true)
-                ->getColumn('pin_usado') !== null;
-
-            if ($tienePinUsado) {
-                $subQuery = (new \yii\db\Query())
-                    ->select('id_verificacion')
-                    ->from('{{%verificaciones}}')
-                    ->where(['pin_usado' => $pinFilter]);
-                $dataProvider->query->andWhere(['in', 'id_verificacion', $subQuery]);
-            } else {
-                // fallback: si la columna no existe, usar id_alumno
-                $subQuery = (new \yii\db\Query())
-                    ->select('id_verificacion')
-                    ->from('{{%verificaciones}}')
-                    ->where(['id_alumno' => (int) $alumnoFiltrado->id_alumno]);
-                $dataProvider->query->andWhere(['in', 'id_verificacion', $subQuery]);
-            }
-        }
-
-        $estado = $this->request->get('estado');
-        if (in_array($estado, ['Pendiente', 'En atención', 'Atendido', 'Cerrado'], true)) {
-            $dataProvider->query->andWhere(['estado' => $estado]);
-        }
-
-        $area = $this->request->get('area');
-        if (in_array($area, ['intendencia', 'recursos_materiales'], true)) {
-            $dataProvider->query->andWhere(['area_responsable' => $area]);
-        }
-
-        $conteos = ['todos' => (int) (clone $dataProvider->query)->count()];
-
-        return $this->render('index', [
-            'searchModel' => $searchModel,
-            'dataProvider' => $dataProvider,
-            'estado' => $estado,
-            'area' => $area,
-            'conteos' => $conteos,
-            'pinFilter' => $pinFilter,
-            'alumnoFiltrado' => $alumnoFiltrado,
-            'pinInvalido' => $pinInvalido,
-            'esServicioSocial' => (int) Yii::$app->user->identity->id_rol === 2,
-        ]);
     }
+
+    $searchModel = new ReportesSearch();
+    $dataProvider = $searchModel->search($this->request->queryParams);
+    $dataProvider->sort->defaultOrder = ['fecha_hora_reporte' => SORT_DESC];
+
+    // ===== filtro por PIN usando id_alumno =====
+    if ($pinFilter !== '' && $alumnoFiltrado !== null) {
+        $subQuery = (new \yii\db\Query())
+            ->select('id_verificacion')
+            ->from('{{%verificaciones}}')
+            ->where(['id_alumno' => (int) $alumnoFiltrado->id_alumno]);
+        $dataProvider->query->andWhere(['in', 'id_verificacion', $subQuery]);
+    }
+
+    $estado = $this->request->get('estado');
+    if (in_array($estado, ['Pendiente', 'En atención', 'Atendido', 'Cerrado'], true)) {
+        $dataProvider->query->andWhere(['estado' => $estado]);
+    }
+
+    $area = $this->request->get('area');
+    if (in_array($area, ['intendencia', 'recursos_materiales'], true)) {
+        $dataProvider->query->andWhere(['area_responsable' => $area]);
+    }
+
+    $conteos = ['todos' => (int) (clone $dataProvider->query)->count()];
+
+    // ===== info del alumno por reporte =====
+    $idsReportes = (clone $dataProvider->query)->select('id_reporte')->column();
+    $infoAlumnos = [];
+    if (!empty($idsReportes)) {
+        $rows = (new \yii\db\Query())
+            ->select([
+                'r.id_reporte',
+                'a.nombre AS alumno_nombre',
+                'a.apellidos AS alumno_apellidos',
+                'a.pin AS alumno_pin',
+                'a.matricula AS alumno_matricula',
+            ])
+            ->from(['r' => '{{%reportes}}'])
+            ->innerJoin(['v' => '{{%verificaciones}}'], 'v.id_verificacion = r.id_verificacion')
+            ->innerJoin(['a' => '{{%alumnos_servicio_social}}'], 'a.id_alumno = v.id_alumno')
+            ->where(['in', 'r.id_reporte', $idsReportes])
+            ->all();
+
+        foreach ($rows as $row) {
+            $infoAlumnos[(int) $row['id_reporte']] = [
+                'nombre' => trim($row['alumno_nombre'] . ' ' . $row['alumno_apellidos']),
+                'pin' => $row['alumno_pin'],
+                'matricula' => $row['alumno_matricula'],
+            ];
+        }
+    }
+
+    return $this->render('index', [
+        'searchModel' => $searchModel,
+        'dataProvider' => $dataProvider,
+        'estado' => $estado,
+        'area' => $area,
+        'conteos' => $conteos,
+        'pinFilter' => $pinFilter,
+        'alumnoFiltrado' => $alumnoFiltrado,
+        'pinInvalido' => $pinInvalido,
+        'esServicioSocial' => (int) Yii::$app->user->identity->id_rol === 2,
+        'infoAlumnos' => $infoAlumnos,
+    ]);
+}
 
     public function actionView($id_reporte)
     {

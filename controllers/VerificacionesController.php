@@ -119,8 +119,8 @@ class VerificacionesController extends Controller
             'hora_fin' => $v->fecha_hora_fin,
             'sanitario' => $san ? $san->nombre : '—',
             'edificio' => $edif,
-            'alumno_nombre' => $alumno && $alumno->usuario
-                ? $alumno->usuario->getNombreCompleto()
+            'alumno_nombre' => $v->alumno
+                ? trim((string) $v->alumno->nombre . ' ' . (string) $v->alumno->apellidos)
                 : null,
             'matricula' => $alumno ? $alumno->matricula : null,
             'pin' => $tienePinUsado ? $v->pin_usado : null,

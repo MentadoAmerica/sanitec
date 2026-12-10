@@ -97,13 +97,14 @@ $esAdmin = (int) Yii::$app->user->identity->id_rol === 1;
                     'attribute' => 'pin',
                     'label' => 'PIN',
                     'format' => 'raw',
-                    'value' => function ($m) {
+                    'value' => function ($m) use ($esAdmin) {
                         if (empty($m->pin)) {
                             return '<span class="admin-muted-count">sin pin</span>';
                         }
-
-                        // el PIN almacenado nunca se muestra en el listado ni se incluye en el HTML
-                        return '<code class="admin-code-chip">••••••</code>';
+                        if (!$esAdmin) {
+                            return '<code class="admin-code-chip">••••••</code>';
+                        }
+                        return '<code class="admin-code-chip fw-bold">' . Html::encode($m->pin) . '</code>';
                     },
                     'enableSorting' => false,
                     'filter' => false,

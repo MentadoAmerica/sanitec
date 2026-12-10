@@ -39,7 +39,7 @@ $formPin = Html::beginForm(
 
 // el PIN almacenado no se muestra nunca: solo se indica si existe; el PIN nuevo se muestra una vez (flash)
 if ($tienePin) {
-    $valorPin = '<code class="admin-code-chip">••••••</code> ' . $formPin;
+    $valorPin = '<code class="admin-code-chip">' . Html::encode($model->pin) . '</code> ' . $formPin;
 } else {
     $valorPin = '<span class="admin-muted-count">sin PIN</span> ' . $formPin;
 }

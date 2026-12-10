@@ -17,6 +17,7 @@ use yii\grid\GridView;
 /** @var string $pinFilter */
 /** @var app\models\AlumnosServicioSocial|null $alumnoFiltrado */
 /** @var bool $pinInvalido */
+/** @var array $infoAlumnos */
 /** @var bool $esServicioSocial */
 
 $this->title = 'Reportes e incidencias';
@@ -64,8 +65,9 @@ if (!empty($pinFilter)) $paramsBase['pin'] = $pinFilter;
 
     <!-- ===== filtro PIN (solo servicio social) ===== -->
     <?php if (!empty($esServicioSocial)): ?>
-        <form method="get" action="<?= Html::encode(Yii::$app->urlManager->createUrl(['reportes/index'])) ?>"
-              class="verif-filter-bar mb-3">
+       <form method="get" action="/index.php" id="reportes-filter-form">
+    <input type="hidden" name="r" value="reportes/index">
+              
             <?php if (!empty($area)): ?>
                 <input type="hidden" name="area" value="<?= Html::encode($area) ?>">
             <?php endif; ?>
@@ -74,7 +76,7 @@ if (!empty($pinFilter)) $paramsBase['pin'] = $pinFilter;
             <?php endif; ?>
             <div class="verif-filter-campo">
                 <label class="form-label" for="reportes-pin">Filtrar por PIN de alumno</label>
-                <input type="text"
+                <!--input type="text"
                        name="pin"
                        id="reportes-pin"
                        value="<?= Html::encode($pinFilter ?? '') ?>"
@@ -82,7 +84,18 @@ if (!empty($pinFilter)) $paramsBase['pin'] = $pinFilter;
                        inputmode="numeric"
                        pattern="[0-9]{4,6}"
                        placeholder="Ingresa el PIN"
-                       class="form-control">
+                       class="form-control">-->
+
+                       <input type="password"
+                        name="pin"
+                        id="reportes-pin"
+                        value="<?= Html::encode($pinFilter ?? '') ?>"
+                        maxlength="6"
+                        inputmode="numeric"
+                        pattern="[0-9]{4,6}"
+                        placeholder="Ingresa el PIN"
+                        autocomplete="off"
+                        class="form-control">
             </div>
             <div class="verif-filter-botones">
                 <?= Html::submitButton(
@@ -249,9 +262,19 @@ if (!empty($pinFilter)) $paramsBase['pin'] = $pinFilter;
                     'filter' => false,
                 ],
                 [
-                    'label' => 'Reportado por',
-                    'value' => function ($m) {
-                        return $m->usuarioReporta ? $m->usuarioReporta->getNombreCompleto() : '—';
+                    'label' => 'Alumno',
+                    'format' => 'raw',
+                    'value' => function ($m) use ($infoAlumnos) {
+                        $info = $infoAlumnos[(int) $m->id_reporte] ?? null;
+
+                        if ($info === null || $info['nombre'] === '') {
+                            // reporte creado manualmente (sin verificación)
+                            return $m->usuarioReporta
+                                ? '<span class="admin-muted-count">' . Html::encode($m->usuarioReporta->getNombreCompleto()) . '</span>'
+                                : '<span class="admin-muted-count">—</span>';
+                        }
+
+                        return '<div class="small fw-semibold">' . Html::encode($info['nombre']) . '</div>';
                     },
                     'enableSorting' => false,
                     'filter' => false,

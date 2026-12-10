@@ -43,11 +43,12 @@ $formatoFecha = function ($fecha) use ($meses, $dias) {
     </header>
 
     <!-- filtro PIN -->
-    <form method="get" action="<?= Html::encode(Yii::$app->urlManager->createUrl(['verificaciones/index'])) ?>"
-          class="verif-filter-bar">
+        <form method="get" action="/index.php" id="verif-filter-form" class="verif-filter-form">
+        <input type="hidden" name="r" value="verificaciones/index">
+          
         <div class="verif-filter-campo">
             <label class="form-label" for="verif-pin">Filtrar por PIN de alumno</label>
-            <input type="text"
+            <!--input type="text"
                    name="pin"
                    id="verif-pin"
                    value="<?= Html::encode($pinFilter) ?>"
@@ -55,7 +56,18 @@ $formatoFecha = function ($fecha) use ($meses, $dias) {
                    inputmode="numeric"
                    pattern="[0-9]{4,6}"
                    placeholder="Ingresa el PIN"
-                   class="form-control">
+                   class="form-control">-->
+
+                   <input type="password"
+                    name="pin"
+                    id="verif-pin"
+                    value="<?= Html::encode($pinFilter) ?>"
+                    maxlength="6"
+                    inputmode="numeric"
+                    pattern="[0-9]{4,6}"
+                    placeholder="Ingresa el PIN"
+                    autocomplete="off"
+                    class="form-control">
         </div>
         <div class="verif-filter-botones">
             <?= Html::submitButton(
@@ -90,7 +102,7 @@ $formatoFecha = function ($fecha) use ($meses, $dias) {
                 <?php if ($alumnoFiltrado->matricula): ?>
                     <code class="admin-code-chip"><?= Html::encode($alumnoFiltrado->matricula) ?></code>
                 <?php endif; ?>
-                <code class="admin-code-chip">PIN <?= Html::encode($alumnoFiltrado->pin) ?></code>
+                <!--code class="admin-code-chip">PIN <?= Html::encode($alumnoFiltrado->pin) ?></code>-->
             </div>
             <?= Html::a('Quitar filtro', ['index'], ['class' => 'btn-action-view']) ?>
         </div>
@@ -137,7 +149,7 @@ $formatoFecha = function ($fecha) use ($meses, $dias) {
                             <th style="width:150px;">Hora</th>
                             <th>Sanitario · Edificio</th>
                             <th style="width:180px;">Alumno</th>
-                            <th style="width:80px;">PIN</th>
+                            <!--th style="width:80px;">PIN</th-->
                             <th style="width:90px;">Reportes</th>
                             <th style="width:80px;"></th>
                         </tr>
@@ -180,13 +192,13 @@ $formatoFecha = function ($fecha) use ($meses, $dias) {
                                             <span class="admin-muted-count">—</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td>
-                                        <?php if ($it['pin']): ?>
+                                    <!--td>
+                                        < <?php if ($it['pin']): ?>
                                             <code class="admin-code-chip"><?= Html::encode($it['pin']) ?></code>
                                         <?php else: ?>
                                             <span class="admin-muted-count">—</span>
-                                        <?php endif; ?>
-                                    </td>
+                                        <?php endif; ?> 
+                                    </td>-->
                                     <td>
                                         <?php if ($it['reportes'] > 0): ?>
                                             <span class="admin-count-chip"><?= $it['reportes'] ?></span>
