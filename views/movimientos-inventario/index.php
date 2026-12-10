@@ -186,6 +186,14 @@ $pdfUrl = array_merge(['export', 'formato' => 'pdf'], $paramsExport);
                     'filter' => false,
                 ],
                 [
+                    'label' => 'Receptor',
+                    'value' => function ($m) {
+                        return $m->getNombreReceptor() ?: '—';
+                    },
+                    'enableSorting' => false,
+                    'filter' => false,
+                ],
+                [
                     'class' => ActionColumn::class,
                     'template' => '{view}',
                     'header' => 'Acciones',

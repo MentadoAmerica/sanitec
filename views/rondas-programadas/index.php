@@ -11,6 +11,10 @@ use yii\helpers\Html;
 
 $this->title = 'Rondas del día';
 $this->params['breadcrumbs'][] = $this->title;
+
+
+
+$especialesPendientes = $especialesPendientes ?? [];
 ?>
 
 <section class="admin-page">
@@ -34,7 +38,7 @@ $this->params['breadcrumbs'][] = $this->title;
         <?php endif; ?>
     </header>
 
-    <?php if ($esAdmin && $especialesPendientes): ?>
+    <?php if ($esAdmin && !empty($especialesPendientes)): ?>
         <div class="admin-card mb-3">
             <h2 class="h6 fw-bold mb-2">Revisiones especiales pendientes</h2>
             <ul class="enc-textos">
@@ -80,7 +84,13 @@ $this->params['breadcrumbs'][] = $this->title;
 
                 <div class="ronda-lista">
                     <?php foreach ($grupo['sanitarios'] as $s): ?>
-                        <?php $revisado = !empty($s['id_verificacion']); $est = $s['estado_calc']; ?>
+                        <?php
+                        $revisado = !empty($s['id_verificacion']);
+                        $est = $s['estado_calc'] ?? ['clase' => 'admin-badge-info', 'etiqueta' => '—', 'motivo' => '', 'iniciar' => false];
+                        $puedeVer = $s['puede_ver'] ?? false;
+                        $estadoEspecial = $s['estado_especial'] ?? null;
+                        $especialPendiente = ($estadoEspecial === 'pendiente');
+                        ?>
                         <div class="ronda-item <?= $revisado ? 'ronda-item-ok' : '' ?>">
                             <div class="ronda-item-info">
                                 <strong><?= Html::encode($s['sanitario_nombre']) ?></strong>
@@ -90,7 +100,6 @@ $this->params['breadcrumbs'][] = $this->title;
                                 </div>
                             </div>
                             <div class="ronda-item-actions">
-                                <?php $especialPendiente = $revisado && ($s['estado_especial'] ?? null) === 'pendiente'; ?>
                                 <?php if ($especialPendiente): ?>
                                     <?php if (!$esAdmin): ?>
                                         <?= Html::a(
@@ -107,10 +116,10 @@ $this->params['breadcrumbs'][] = $this->title;
                                     <span class="admin-badge admin-badge-active">
                                         <i class="bi bi-check2"></i> Revisado
                                     </span>
-                                    <?php if ($s['puede_ver']): ?>
+                                    <?php if ($puedeVer): ?>
                                         <?= Html::a('Ver', ['/verificaciones/view', 'id_verificacion' => $s['id_verificacion']], ['class' => 'btn-action-view']) ?>
                                     <?php endif; ?>
-                                <?php elseif (!$esAdmin && $est['iniciar']): ?>
+                                <?php elseif (!$esAdmin && ($est['iniciar'] ?? false)): ?>
                                     <?= Html::a(
                                         'Revisar <i class="bi bi-arrow-right ms-1"></i>',
                                         ['/verificaciones/create', 'id_ronda' => $s['id_ronda']],

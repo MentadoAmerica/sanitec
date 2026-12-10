@@ -132,34 +132,42 @@ $formatear = function ($v) {
                 <span>¿Quién recibe el material?</span>
             </div>
 
-            <?php if (empty($opcionesPersonal)): ?>
-                <div class="admin-alert admin-alert-warning">
-                    <i class="bi bi-exclamation-triangle-fill"></i>
-                    <div>
-                        No hay personal registrado.
-                        <?= Html::a('Registrar personal', ['/personal/create'], ['class' => 'fw-semibold']) ?>
-                    </div>
-                </div>
-            <?php else: ?>
-                <div class="personal-grid">
-                    <?php foreach ($opcionesPersonal as $p): ?>
-                        <label class="personal-card" data-id="<?= (int) $p['id'] ?>">
-                            <input type="radio"
-                                   name="id_personal_receptor"
-                                   value="<?= (int) $p['id'] ?>"
-                                   class="personal-radio">
-                            <div class="personal-icon">
-                                <i class="bi bi-person-fill"></i>
-                            </div>
-                            <div class="personal-nombre"><?= Html::encode($p['nombre']) ?></div>
-                            <div class="personal-checkmark">
-                                <i class="bi bi-check-lg"></i>
-                            </div>
-                        </label>
-                    <?php endforeach; ?>
-                </div>
-            <?php endif; ?>
+            <!-- ============ paso 3: personal receptor ============ -->
+<div class="entrega-paso">
+    <div class="entrega-paso-titulo">
+        <span class="entrega-paso-num">3</span>
+        <span>¿Quién recibe el material?</span>
+    </div>
+
+    <?php if (empty($opcionesPersonal)): ?>
+        <div class="admin-alert admin-alert-warning">
+            <i class="bi bi-exclamation-triangle-fill"></i>
+            <div>
+                No hay usuarios con rol <strong>Personal Operativo</strong> activos.
+                <?= Html::a('Registrar personal operativo', ['/usuarios/create'], ['class' => 'fw-semibold']) ?>
+            </div>
         </div>
+    <?php else: ?>
+        <div class="personal-grid">
+            <?php foreach ($opcionesPersonal as $p): ?>
+                <label class="personal-card" data-id="<?= (int) $p['id'] ?>">
+                    <input type="radio"
+                           name="id_usuario_receptor"
+                           value="<?= (int) $p['id'] ?>"
+                           class="personal-radio">
+                    <div class="personal-icon">
+                        <i class="bi bi-person-fill"></i>
+                    </div>
+                    <div class="personal-nombre"><?= Html::encode($p['nombre']) ?></div>
+                    <div class="admin-muted-count small"><?= Html::encode($p['correo'] ?? '') ?></div>
+                    <div class="personal-checkmark">
+                        <i class="bi bi-check-lg"></i>
+                    </div>
+                </label>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
+</div>
 
         <!-- ============ paso 4: observaciones ============ -->
         <div class="entrega-paso">

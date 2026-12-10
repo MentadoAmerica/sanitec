@@ -136,6 +136,25 @@ class MovimientosInventario extends \yii\db\ActiveRecord
         return $this->hasOne(Usuarios::class, ['id_usuario' => 'id_usuario_registra']);
     }
 
+    public function getUsuarioReceptor()
+{
+    return $this->hasOne(Usuarios::class, ['id_usuario' => 'id_usuario_receptor']);
+}
+
+/**
+ * Nombre del receptor a mostrar (usuario o personal legacy).
+ */
+public function getNombreReceptor(): string
+{
+    if ($this->usuarioReceptor) {
+        return $this->usuarioReceptor->getNombreCompleto();
+    }
+    if ($this->personalReceptor) {
+        return $this->personalReceptor->getNombreMostrar();
+    }
+    return '';
+}
+
     /**
      * {@inheritdoc}
      * @return MovimientosInventarioQuery the active query used by this AR class.

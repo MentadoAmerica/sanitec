@@ -178,16 +178,18 @@ public function actionCreateSalida()
         ->orderBy(['nombre' => SORT_ASC])
         ->all();
 
-    $personal = Personal::find()
-        ->where(['estado' => 1])
-        ->orderBy(['id_personal' => SORT_ASC])
+    // ===== receptores = usuarios con rol Personal Operativo (3) =====
+    $receptores = \app\models\Usuarios::find()
+        ->where(['id_rol' => 3, 'estado' => 1])
+        ->orderBy(['nombre' => SORT_ASC, 'apellidos' => SORT_ASC])
         ->all();
 
     $opcionesPersonal = [];
-    foreach ($personal as $p) {
+    foreach ($receptores as $u) {
         $opcionesPersonal[] = [
-            'id' => (int) $p->id_personal,
-            'nombre' => $p->getNombreMostrar(),
+            'id' => (int) $u->id_usuario,
+            'nombre' => $u->getNombreCompleto(),
+            'correo' => $u->correo,
         ];
     }
 
@@ -218,11 +220,10 @@ public function actionStoreSalida()
     }
 
     $materialesPost = $request->post('materiales', []);
-    $idPersonal = (int) $request->post('id_personal_receptor', 0);
+    $idUsuarioReceptor = (int) $request->post('id_usuario_receptor', 0);
     $obsSeleccionadas = $request->post('observaciones_rapidas', []);
     $obsTexto = trim((string) $request->post('observaciones_texto', ''));
 
-    // construir resumen de observaciones
     $obsLabels = [
         'entrega_completa' => 'Entrega completa',
         'entrega_parcial' => 'Entrega parcial',
@@ -241,7 +242,7 @@ public function actionStoreSalida()
     }
     $observacionesFinal = !empty($obsPartes) ? implode(' · ', $obsPartes) : null;
 
-    // validar que haya al menos un material con cantidad > 0
+    // validar materiales
     $items = [];
     foreach ((array) $materialesPost as $idMaterial => $info) {
         $idMaterial = (int) $idMaterial;
@@ -257,19 +258,28 @@ public function actionStoreSalida()
         return $this->redirect(['create-salida']);
     }
 
-    // verificar que haya receptor seleccionado (si hay personal registrado)
-    if ($idPersonal <= 0) {
+    // validar receptor
+    if ($idUsuarioReceptor <= 0) {
         Yii::$app->session->setFlash('error', 'Selecciona a la persona que recibe el material.');
         return $this->redirect(['create-salida']);
     }
 
-    $personal = Personal::findOne($idPersonal);
-    if (!$personal) {
-        Yii::$app->session->setFlash('error', 'El receptor seleccionado no existe.');
+    $usuarioReceptor = \app\models\Usuarios::findOne($idUsuarioReceptor);
+    if (!$usuarioReceptor || (int) $usuarioReceptor->id_rol !== 3 || !$usuarioReceptor->estado) {
+        Yii::$app->session->setFlash('error', 'El receptor seleccionado no es válido.');
         return $this->redirect(['create-salida']);
     }
 
-    // validar stock antes de la transacción
+    // resolver id_personal_receptor si el usuario tiene registro de personal
+    $idPersonalReceptor = null;
+    $personal = \app\models\Personal::find()
+        ->where(['id_usuario' => $idUsuarioReceptor, 'estado' => 1])
+        ->one();
+    if ($personal !== null) {
+        $idPersonalReceptor = (int) $personal->id_personal;
+    }
+
+    // validar stock
     $errores = [];
     $materialesCargados = [];
     foreach ($items as $idMaterial => $cantidad) {
@@ -279,7 +289,9 @@ public function actionStoreSalida()
             continue;
         }
         if ((float) $m->stock_actual < $cantidad) {
-            $errores[] = "{$m->nombre}: solo hay " . rtrim(rtrim(number_format((float) $m->stock_actual, 2, '.', ','), '0'), '.') . " {$m->unidad_medida} disponibles.";
+            $errores[] = "{$m->nombre}: solo hay "
+                . rtrim(rtrim(number_format((float) $m->stock_actual, 2, '.', ','), '0'), '.')
+                . " {$m->unidad_medida} disponibles.";
         }
         $materialesCargados[$idMaterial] = $m;
     }
@@ -298,7 +310,8 @@ public function actionStoreSalida()
             $mov = new MovimientosInventario();
             $mov->id_material = $idMaterial;
             $mov->id_usuario_registra = Yii::$app->user->id;
-            $mov->id_personal_receptor = $idPersonal;
+            $mov->id_usuario_receptor = $idUsuarioReceptor;
+            $mov->id_personal_receptor = $idPersonalReceptor;
             $mov->tipo_movimiento = 'Entrega a intendente';
             $mov->cantidad = $cantidad;
             $mov->fecha_hora = date('Y-m-d H:i:s');
@@ -313,7 +326,7 @@ public function actionStoreSalida()
 
         $transaction->commit();
         Yii::$app->session->setFlash('success',
-            "Entrega registrada: {$creados} material(es) a {$personal->getNombreMostrar()}.");
+            "Entrega registrada: {$creados} material(es) a {$usuarioReceptor->getNombreCompleto()}.");
         return $this->redirect(['index']);
     } catch (\Throwable $e) {
         $transaction->rollBack();

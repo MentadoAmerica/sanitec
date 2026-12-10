@@ -63,11 +63,7 @@ $esEntrada = stripos($model->tipo_movimiento, 'entrada') !== false;
                 ],
                 [
                     'label' => 'Receptor',
-                    'value' => $model->personalReceptor
-                        ? ($model->personalReceptor->usuario
-                            ? $model->personalReceptor->usuario->getNombreCompleto()
-                            : ucfirst($model->personalReceptor->tipo_personal) . ' · ' . $model->personalReceptor->identificador)
-                        : '—',
+                    'value' => $model->getNombreReceptor() ?: '—',
                 ],
                 ['attribute' => 'id_edificio', 'label' => 'Edificio',
                     'value' => $model->edificio ? $model->edificio->nombre : '—'],

@@ -52,48 +52,99 @@ class RondasProgramadasController extends Controller
 
     // ===== alumno: rondas del día (sin cambios) =====
     private function renderStudentIndex()
-    {
-        $hoy = date('Y-m-d');
+{
+    $hoy = date('Y-m-d');
+    $ahora = new \DateTime();
 
-        $filas = (new Query())
-            ->select([
-                'rp.id_ronda', 'rp.estado', 'rp.hora_programada', 'rp.fecha_programada',
-                'hss.nombre_turno', 'hss.hora_inicio', 'hss.hora_fin',
-                's.id_sanitario', 's.nombre AS sanitario_nombre',
-                'e.id_edificio', 'e.nombre AS edificio_nombre',
-                'v.id_verificacion', 'v.fecha_hora_fin AS verificacion_fin',
-            ])
-            ->from(['rp' => '{{%rondas_programadas}}'])
-            ->innerJoin(['hss' => '{{%horarios_servicio_social}}'], 'hss.id_horario_ss = rp.id_horario_ss')
-            ->innerJoin(['s' => '{{%sanitarios}}'], 's.id_sanitario = rp.id_sanitario')
-            ->innerJoin(['e' => '{{%edificios}}'], 'e.id_edificio = s.id_edificio')
-            ->leftJoin(['v' => '{{%verificaciones}}'], 'v.id_ronda = rp.id_ronda AND v.fecha_hora_fin IS NOT NULL')
-            ->where(['rp.fecha_programada' => $hoy])
-            ->orderBy(['hss.hora_inicio' => SORT_ASC, 'e.nombre' => SORT_ASC, 'rp.hora_programada' => SORT_ASC])
-            ->all();
+    $filas = (new Query())
+        ->select([
+            'rp.id_ronda', 'rp.estado', 'rp.hora_programada', 'rp.fecha_programada',
+            'hss.nombre_turno', 'hss.hora_inicio', 'hss.hora_fin',
+            's.id_sanitario', 's.nombre AS sanitario_nombre',
+            'e.id_edificio', 'e.nombre AS edificio_nombre',
+            'v.id_verificacion', 'v.fecha_hora_fin AS verificacion_fin',
+        ])
+        ->from(['rp' => '{{%rondas_programadas}}'])
+        ->innerJoin(['hss' => '{{%horarios_servicio_social}}'], 'hss.id_horario_ss = rp.id_horario_ss')
+        ->innerJoin(['s' => '{{%sanitarios}}'], 's.id_sanitario = rp.id_sanitario')
+        ->innerJoin(['e' => '{{%edificios}}'], 'e.id_edificio = s.id_edificio')
+        ->leftJoin(['v' => '{{%verificaciones}}'], 'v.id_ronda = rp.id_ronda AND v.fecha_hora_fin IS NOT NULL')
+        ->where(['rp.fecha_programada' => $hoy])
+        ->orderBy(['hss.hora_inicio' => SORT_ASC, 'e.nombre' => SORT_ASC, 'rp.hora_programada' => SORT_ASC])
+        ->all();
 
-        $grupos = [];
-        foreach ($filas as $f) {
-            $clave = $f['nombre_turno'] . '|' . $f['edificio_nombre'] . '|' . $f['hora_inicio'];
-            if (!isset($grupos[$clave])) {
-                $grupos[$clave] = [
-                    'turno' => $f['nombre_turno'],
-                    'horario' => substr($f['hora_inicio'], 0, 5) . ' - ' . substr($f['hora_fin'], 0, 5),
-                    'edificio' => $f['edificio_nombre'],
-                    'id_edificio' => $f['id_edificio'],
-                    'sanitarios' => [],
-                ];
-            }
-            $grupos[$clave]['sanitarios'][] = $f;
+    $grupos = [];
+    foreach ($filas as $f) {
+        // ===== calcular estado_calc para cada sanitario =====
+        $inicioRonda = strtotime($f['fecha_programada'] . ' ' . $f['hora_inicio']);
+        $finRonda    = strtotime($f['fecha_programada'] . ' ' . $f['hora_fin']);
+        $tsAhora     = $ahora->getTimestamp();
+
+        if (!empty($f['id_verificacion']) && !empty($f['verificacion_fin'])) {
+            // ya tiene verificación cerrada
+            $estadoCalc = [
+                'clase' => 'admin-badge-active',
+                'etiqueta' => 'Completada',
+                'motivo' => 'Registrada a las ' . date('H:i', strtotime($f['verificacion_fin'])),
+                'iniciar' => false,
+            ];
+        } elseif (!empty($f['id_verificacion'])) {
+            // verificación abierta (otra persona la está haciendo)
+            $estadoCalc = [
+                'clase' => 'admin-badge-warning',
+                'etiqueta' => 'En curso',
+                'motivo' => 'Alguien más está haciendo esta ronda',
+                'iniciar' => false,
+            ];
+        } elseif ($tsAhora < $inicioRonda) {
+            // todavía no empieza
+            $estadoCalc = [
+                'clase' => 'admin-badge-info',
+                'etiqueta' => 'Programada',
+                'motivo' => 'Disponible a las ' . date('H:i', $inicioRonda),
+                'iniciar' => false,
+            ];
+        } elseif ($tsAhora >= $finRonda) {
+            // ya pasó la hora de fin sin verificación
+            $estadoCalc = [
+                'clase' => 'admin-badge-inactive',
+                'etiqueta' => 'Vencida',
+                'motivo' => 'La ventana terminó a las ' . date('H:i', $finRonda),
+                'iniciar' => false,
+            ];
+        } else {
+            // dentro de la ventana, disponible
+            $estadoCalc = [
+                'clase' => 'admin-badge-warning',
+                'etiqueta' => 'Disponible',
+                'motivo' => 'Puedes iniciar hasta las ' . date('H:i', $finRonda),
+                'iniciar' => true,
+            ];
         }
 
-        return $this->render('index', [
-            'grupos' => array_values($grupos),
-            'fecha' => $hoy,
-            'esAdmin' => false,
-            'ahora' => new \DateTime(),
-        ]);
+        $f['estado_calc'] = $estadoCalc;
+
+        // agrupar por turno + edificio + hora_inicio
+        $clave = $f['nombre_turno'] . '|' . $f['edificio_nombre'] . '|' . $f['hora_inicio'];
+        if (!isset($grupos[$clave])) {
+            $grupos[$clave] = [
+                'turno' => $f['nombre_turno'],
+                'horario' => substr($f['hora_inicio'], 0, 5) . ' - ' . substr($f['hora_fin'], 0, 5),
+                'edificio' => $f['edificio_nombre'],
+                'id_edificio' => $f['id_edificio'],
+                'sanitarios' => [],
+            ];
+        }
+        $grupos[$clave]['sanitarios'][] = $f;
     }
+
+    return $this->render('index', [
+        'grupos' => array_values($grupos),
+        'fecha' => $hoy,
+        'esAdmin' => false,
+        'ahora' => $ahora,
+    ]);
+}
 
     // ===== admin: calendario semanal =====
     private function renderAdminProgramacion()
