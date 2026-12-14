@@ -64,13 +64,12 @@ class ReportesController extends Controller
         ];
     }
 
-    public function actionIndex()
+ public function actionIndex()
 {
     $pinFilter = trim((string) $this->request->get('pin', ''));
     $alumnoFiltrado = null;
     $pinInvalido = false;
 
-    // buscar alumno por PIN
     if ($pinFilter !== '') {
         $alumnoFiltrado = \app\models\AlumnosServicioSocial::find()
             ->where(['pin' => $pinFilter, 'estado' => 1])
@@ -103,46 +102,86 @@ class ReportesController extends Controller
         $dataProvider->query->andWhere(['area_responsable' => $area]);
     }
 
-    $conteos = ['todos' => (int) (clone $dataProvider->query)->count()];
+    // ===== conteos por estado (SIN el filtro de estado, pero CON pin y área) =====
+    $queryConteos = \app\models\Reportes::find();
 
-    // ===== info del alumno por reporte =====
-    $idsReportes = (clone $dataProvider->query)->select('id_reporte')->column();
+    if ($pinFilter !== '' && $alumnoFiltrado !== null) {
+        $subQuery = (new \yii\db\Query())
+            ->select('id_verificacion')
+            ->from('{{%verificaciones}}')
+            ->where(['id_alumno' => (int) $alumnoFiltrado->id_alumno]);
+        $queryConteos->andWhere(['in', 'id_verificacion', $subQuery]);
+    }
+    if (in_array($area, ['intendencia', 'recursos_materiales'], true)) {
+        $queryConteos->andWhere(['area_responsable' => $area]);
+    }
+
+    $conteos = [
+        'todos'       => (int) (clone $queryConteos)->count(),
+        'pendiente'   => (int) (clone $queryConteos)->andWhere(['estado' => 'Pendiente'])->count(),
+        'en_atencion' => (int) (clone $queryConteos)->andWhere(['estado' => 'En atención'])->count(),
+        'atendido'    => (int) (clone $queryConteos)->andWhere(['estado' => 'Atendido'])->count(),
+        'cerrado'     => (int) (clone $queryConteos)->andWhere(['estado' => 'Cerrado'])->count(),
+    ];
+
+    // ===== info del alumno por reporte (nombre + PIN) =====
+    // 1. extraer ids de los reportes visibles desde los modelos (no del query)
+    $idsReportes = [];
+    $idVerificacionPorReporte = [];
+    foreach ($dataProvider->getModels() as $m) {
+        $idRep = (int) $m->id_reporte;
+        $idsReportes[] = $idRep;
+        if (!empty($m->id_verificacion)) {
+            $idVerificacionPorReporte[$idRep] = (int) $m->id_verificacion;
+        }
+    }
+
+    // 2. buscar alumnos por id_verificacion con join
     $infoAlumnos = [];
-    if (!empty($idsReportes)) {
+    $idsVerificaciones = array_values(array_unique(array_values($idVerificacionPorReporte)));
+
+    if (!empty($idsVerificaciones)) {
         $rows = (new \yii\db\Query())
             ->select([
-                'r.id_reporte',
+                'v.id_verificacion',
                 'a.nombre AS alumno_nombre',
                 'a.apellidos AS alumno_apellidos',
                 'a.pin AS alumno_pin',
                 'a.matricula AS alumno_matricula',
             ])
-            ->from(['r' => '{{%reportes}}'])
-            ->innerJoin(['v' => '{{%verificaciones}}'], 'v.id_verificacion = r.id_verificacion')
+            ->from(['v' => '{{%verificaciones}}'])
             ->innerJoin(['a' => '{{%alumnos_servicio_social}}'], 'a.id_alumno = v.id_alumno')
-            ->where(['in', 'r.id_reporte', $idsReportes])
+            ->where(['in', 'v.id_verificacion', $idsVerificaciones])
             ->all();
 
+        $mapaVerif = [];
         foreach ($rows as $row) {
-            $infoAlumnos[(int) $row['id_reporte']] = [
-                'nombre' => trim($row['alumno_nombre'] . ' ' . $row['alumno_apellidos']),
-                'pin' => $row['alumno_pin'],
+            $mapaVerif[(int) $row['id_verificacion']] = [
+                'nombre'    => trim((string) $row['alumno_nombre'] . ' ' . (string) $row['alumno_apellidos']),
+                'pin'       => $row['alumno_pin'],
                 'matricula' => $row['alumno_matricula'],
             ];
+        }
+
+        // 3. mapear al id_reporte
+        foreach ($idVerificacionPorReporte as $idRep => $idVerif) {
+            if (isset($mapaVerif[$idVerif])) {
+                $infoAlumnos[$idRep] = $mapaVerif[$idVerif];
+            }
         }
     }
 
     return $this->render('index', [
-        'searchModel' => $searchModel,
-        'dataProvider' => $dataProvider,
-        'estado' => $estado,
-        'area' => $area,
-        'conteos' => $conteos,
-        'pinFilter' => $pinFilter,
-        'alumnoFiltrado' => $alumnoFiltrado,
-        'pinInvalido' => $pinInvalido,
+        'searchModel'     => $searchModel,
+        'dataProvider'    => $dataProvider,
+        'estado'          => $estado,
+        'area'            => $area,
+        'conteos'         => $conteos,
+        'pinFilter'       => $pinFilter,
+        'alumnoFiltrado'  => $alumnoFiltrado,
+        'pinInvalido'     => $pinInvalido,
         'esServicioSocial' => (int) Yii::$app->user->identity->id_rol === 2,
-        'infoAlumnos' => $infoAlumnos,
+        'infoAlumnos'     => $infoAlumnos,
     ]);
 }
 
